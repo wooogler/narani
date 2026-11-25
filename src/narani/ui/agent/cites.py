@@ -24,6 +24,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 from html import escape
+from html.parser import HTMLParser
 
 from markdown_it.common.utils import isMdAsciiPunct, isPunctChar, isWhiteSpace
 from markdown_it.rules_inline.state_inline import Delimiter, Scanned
@@ -133,14 +134,111 @@ def _emphasis_cjk(state, silent: bool) -> bool:  # noqa: ANN001 — StateInline
     return True
 
 
+# --- 수식 ---------------------------------------------------------------
+# 모델은 수식을 `$…$`·`$$…$$`뿐 아니라 `\(…\)`·`\[…\]`로도 쓴다. commonmark에서 `\[`는 '[' 이스케이프라
+# 역슬래시가 사라지고 `=`만 있는 줄은 setext 제목 밑줄이 되어 수식이 글자 더미로 깨졌다. 그래서 렌더 전에
+# `\(…\)`→`$…$`, `\[…\]`→`$$…$$`로 바꾸고(코드 안은 그대로) dollarmath로 잡아 latex2mathml로 그린다 —
+# 뷰어 편집 프리뷰(§ui/mdrender.py)와 같은 라이브러리·같은 `$` 규칙(숫자 옆 `$`는 금액).
+
+_CODE_SPAN_RE = re.compile(r"(```.*?(?:```|$)|~~~.*?(?:~~~|$)|`[^`\n]*`)", re.S)
+_DISPLAY_RE = re.compile(r"\\\[(.+?)\\\]", re.S)
+_INLINE_MATH_RE = re.compile(r"\\\((.+?)\\\)", re.S)
+
+
+def normalize_math(text: str) -> str:
+    """`\\(…\\)`·`\\[…\\]` 수식 구분자를 `$…$`·`$$…$$`로 (코드 블록·코드 스팬 안은 그대로)."""
+    if "\\" not in text:
+        return text
+    parts = _CODE_SPAN_RE.split(text)
+    for i in range(0, len(parts), 2):          # 짝수 칸이 코드 밖
+        p = _DISPLAY_RE.sub(lambda m: "$$" + m.group(1) + "$$", parts[i])
+        parts[i] = _INLINE_MATH_RE.sub(lambda m: "$" + m.group(1).strip() + "$", p)
+    return "".join(parts)
+
+
+_MATH_TAGS = frozenset(
+    "math semantics annotation mrow mi mo mn ms mtext mspace mstyle mpadded mphantom menclose merror "
+    "mfrac msqrt mroot msub msup msubsup munder mover munderover mmultiscripts mprescripts none "
+    "mtable mtr mtd mlabeledtr mfenced".split())
+_MATH_ATTRS = frozenset(
+    "xmlns display mathvariant mathcolor mathbackground mathsize stretchy fence separator lspace rspace "
+    "minsize maxsize symmetric largeop movablelimits accent accentunder form width height depth "
+    "linethickness bevelled notation columnalign rowalign columnspacing rowspacing columnlines rowlines "
+    "frame framespacing displaystyle scriptlevel open close separators".split())
+
+
+class _MathSanitizer(HTMLParser):
+    """latex2mathml 출력을 MathML 태그·속성만 남겨 다시 쓴다 — `\\text{<script>…}`가 그대로 새어 나오므로."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=False)
+        self.out: list[str] = []
+        self.ok = True
+
+    def _open(self, tag: str, attrs: list, close: str) -> None:
+        if tag not in _MATH_TAGS:
+            self.ok = False
+            return
+        a = "".join(f' {k}="{escape(v, quote=True)}"' for k, v in attrs
+                    if k in _MATH_ATTRS and v is not None and ":" not in v.replace("http://www.w3.org", ""))
+        self.out.append(f"<{tag}{a}{close}>")
+
+    def handle_starttag(self, tag, attrs):  # noqa: ANN001, ANN201
+        self._open(tag, attrs, "")
+
+    def handle_startendtag(self, tag, attrs):  # noqa: ANN001, ANN201
+        self._open(tag, attrs, "/")
+
+    def handle_endtag(self, tag):  # noqa: ANN001, ANN201
+        if tag in _MATH_TAGS:
+            self.out.append(f"</{tag}>")
+        else:
+            self.ok = False
+
+    def handle_data(self, data):  # noqa: ANN001, ANN201
+        self.out.append(escape(data, quote=False))
+
+    def handle_entityref(self, name):  # noqa: ANN001, ANN201
+        self.out.append(f"&{name};")
+
+    def handle_charref(self, name):  # noqa: ANN001, ANN201
+        self.out.append(f"&#{name};")
+
+
+def _math_html(content: str, opts) -> str:  # noqa: ANN001 — dollarmath renderer 시그니처
+    """LaTeX → 안전한 MathML. 변환 실패나 MathML 밖 태그가 섞이면 원문을 코드로."""
+    raw = f'<code class="ag-math-raw">{escape(content)}</code>'
+    try:
+        from latex2mathml.converter import convert
+
+        out = convert(content, display="block" if (opts or {}).get("display_mode") else "inline")
+    except Exception:  # noqa: BLE001 — 수식 하나 때문에 답 전체가 안 뜨면 안 된다
+        return raw
+    san = _MathSanitizer()
+    try:
+        san.feed(out)
+        san.close()
+    except Exception:  # noqa: BLE001
+        return raw
+    if not san.ok:
+        return raw
+    return "".join(san.out).replace("<math", f'<math alttext="{escape(content.strip(), quote=True)}"', 1)
+
+
 def markdown():  # noqa: ANN201 — MarkdownIt
-    """답 렌더용 MarkdownIt — commonmark + 표·취소선(GFM), raw HTML 끔, 한글 친화 강조."""
+    """답 렌더용 MarkdownIt — commonmark + 표·취소선(GFM)·수식, raw HTML 끔, 한글 친화 강조."""
     from markdown_it import MarkdownIt
 
     # html=False — 답에 섞인 raw HTML(<script> 등)은 이스케이프한다 (commonmark 기본은 허용).
     # 표·취소선은 commonmark 프리셋에서 꺼져 있다 — 모델이 비교를 표로 자주 답한다.
     md = MarkdownIt("commonmark", {"html": False}).enable(["table", "strikethrough"])
     md.inline.ruler.at("emphasis", _emphasis_cjk)
+    try:
+        from mdit_py_plugins.dollarmath import dollarmath_plugin
+
+        md.use(dollarmath_plugin, allow_digits=False, allow_space=False, renderer=_math_html)
+    except ImportError:  # 수식 없이도 답은 떠야 한다
+        pass
     return md
 
 
@@ -159,7 +257,7 @@ def render_html(text: str, refs: list[Ref], notes: dict[str, dict] | None = None
         ref = _ref_of(m, current)
         return f"{_PH_OPEN}{n_by_ref[ref]}{_PH_CLOSE}" if ref in n_by_ref else ""
 
-    html = markdown().render(MARKER_RE.sub(place, text or ""))
+    html = markdown().render(normalize_math(MARKER_RE.sub(place, text or "")))
 
     def chip(m: re.Match) -> str:
         n = int(m.group(1))
@@ -192,6 +290,12 @@ def _hold_back(text: str) -> str:
       잠깐 보였다가 표로 바뀌는 깜빡임을 없앤다. 구분 줄이 왔으면 쓰는 중인 마지막 행만 미룬다.
     """
     text = _TAIL_MARK_RE.sub("", text)
+    # 닫히지 않은 수식(`\\[`·`$$`)은 닫힐 때까지 미룬다 — 반쪽 LaTeX가 글자로 보였다가 수식으로 바뀌지 않게
+    o = text.rfind("\\[")
+    if o >= 0 and text.find("\\]", o) < 0:
+        text = text[:o]
+    if text.count("$$") % 2:
+        text = text[:text.rfind("$$")]
     lines = text.split("\n")
     i = len(lines)
     while i > 0 and lines[i - 1].lstrip().startswith("|"):

@@ -240,6 +240,9 @@ body.ag-standalone .ag-list, body.ag-standalone .ag-foot {
 .ag-a ul ul { list-style: circle; }
 .ag-a li { margin: 1px 0; }
 .ag-a li > p { margin: 0; }
+.ag-a .math.block { margin: 4px 0 9px; overflow-x: auto; overflow-y: hidden; text-align: center; }
+.ag-a math { font-size: 1.06em; }
+.ag-a .ag-math-raw { white-space: pre-wrap; }
 .ag-a li::marker { color: #9a968e; }
 .ag-a code { background: #f4f3f0; border-radius: 4px; padding: 0 3px; font-size: 11.5px; }
 .ag-a pre { background: #f4f3f0; border-radius: 8px; padding: 7px 9px; overflow-x: auto; }
