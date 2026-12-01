@@ -111,6 +111,21 @@ _COPIED = ("pages", "volume", "number", "publisher", "series", "address", "edito
 _ENTITIES = (("&amp;", "&"), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", '"'), ("&apos;", "'"),
              ("&#38;", "&"), ("&nbsp;", " "))
 
+# 프리프린트 저장소가 발급하는 DOI. 같은 논문의 출판본이 따로 있으면 **출판본을 인용한다**.
+# 실측(RYLAI references.bib): Guo 외 2023은 IEEE ICTAI 2023 논문(10.1109/ICTAI59109.2023.00017)인데
+# Crossref 제목 검색 1위가 TechRxiv 프리프린트(10.36227/techrxiv.22102466)였고, 출판본은 3위였다.
+# 제목·저자·연도가 똑같아 유사도로는 가를 수 없고, 프리프린트 쪽 저자 순서는 틀려 있었다(Wang 먼저).
+# 10.1101은 bioRxiv·medRxiv 외에 Cold Spring Harbor 학술지도 쓰므로 날짜 꼴 접미사만 프리프린트다.
+_PREPRINT_DOI_RE = re.compile(
+    r"^10\.(?:48550/|36227/|2139/ssrn|31219/|31234/|31235/|31222/|35542/|21203/rs\.|"
+    r"20944/preprints|26434/chemrxiv|22541/au\.|1101/\d{4}\.\d\d\.\d\d)", re.I)
+# 프리프린트로 찾은 뒤 출판본을 더 찾아볼 출처. OpenAlex는 종량제라 여기서는 묻지 않는다 —
+# 출판본은 DOI가 있으니 Crossref(등록기관)와 S2에 있으면 충분하다.
+_PUBLISHED_SEARCH = ("s2", "crossref")
+# 같은 제목 무리로 보는 유사도 폭 — 이 안에서만 출판본을 프리프린트보다 앞세운다. 폭을 두지 않으면
+# 같은 저자의 **다른** 출판 논문(유사도 0.90대, 저자 겹침으로 게이트 통과)이 우리 프리프린트를 이긴다.
+_VERSION_SLACK = 0.02
+
 # Crossref/OpenAlex의 type → BibTeX 항목 종류
 _TYPE_TO_KIND = {
     "journal-article": "article", "proceedings-article": "inproceedings",
@@ -150,6 +165,20 @@ def _contained(a: str, b: str) -> bool:
 
 def _flat(title: str) -> str:
     return " ".join(re.sub(r"[^a-z0-9 ]", " ", str(title or "").lower()).split())
+
+
+def is_preprint(cand: dict) -> bool:
+    """이 신원이 프리프린트인지 — 저장소 DOI, Crossref `posted-content`, 또는 DOI 없이 arXiv 번호만.
+
+    Crossref의 BibTeX 변환은 TechRxiv 프리프린트도 `@article`로 준다(실측) — 항목 종류로는
+    가려낼 수 없어서 DOI 접두와 등록 type을 본다.
+    """
+    if cand.get("preprint"):
+        return True
+    doi = str(cand.get("doi") or "")
+    if doi:
+        return bool(_PREPRINT_DOI_RE.match(doi))
+    return bool(cand.get("arxiv"))
 
 
 def matches(title: str, cand: dict, *, authors=None, year: int | None = None) -> bool:  # noqa: ANN001
@@ -315,6 +344,7 @@ def _crossref_search(client, title: str, mailto: str | None = None) -> list[dict
             "kind": _TYPE_TO_KIND.get(it.get("type") or "", ""),
             "doi": str(it.get("DOI") or ""),
             "arxiv": "",
+            "preprint": it.get("type") == "posted-content",
             "source": "crossref",
         })
     return out
@@ -336,6 +366,7 @@ def _openalex_search(client, title: str, mailto: str | None) -> list[dict]:  # n
             "kind": _TYPE_TO_KIND.get(w.get("type_crossref") or w.get("type") or "", ""),
             "doi": str(w.get("doi") or "").replace("https://doi.org/", ""),
             "arxiv": "",
+            "preprint": w.get("type") == "preprint" or src.get("type") == "repository",
             "source": "openalex",
         })
     return out
@@ -352,18 +383,25 @@ def _best(title: str, cands: list[dict], *, authors=None, year=None) -> dict | N
 
     연도가 가까운 쪽을 **우선**할 뿐 멀다고 버리지는 않는다 — PDF의 연도 자체가 틀린 경우가 있고
     (실측: Flower & Hayes를 2008로 읽었지만 1981이 맞다), 그때는 후보가 하나뿐이라 그게 뽑힌다.
+
+    그보다 앞서 **출판본이 프리프린트를 이긴다** — 단, 유사도가 최고값에서 `_VERSION_SLACK` 안인
+    같은 제목 무리 안에서만(모듈 상단 `_PREPRINT_DOI_RE` 주석의 Guo 2023 실측).
     """
     ok = [c for c in cands if c.get("title") and matches(title, c, authors=authors, year=year)]
     if not ok:
         return None
 
-    def rank(c: dict) -> tuple[float, float]:
+    def sim(c: dict) -> float:
+        return round(similarity(title, c["title"]), 3)
+
+    def rank(c: dict) -> tuple[bool, float, float]:
         gap = 0.0
         if year and c.get("year"):
             gap = -abs(int(year) - int(c["year"]))
-        return round(similarity(title, c["title"]), 3), gap
+        return not is_preprint(c), sim(c), gap
 
-    return max(ok, key=rank)
+    top = max(sim(c) for c in ok)
+    return max((c for c in ok if sim(c) >= top - _VERSION_SLACK), key=rank)
 
 
 SOURCES = ("s2", "crossref", "openalex")  # 기본 사다리 (한 편을 정확히 찾을 때)
@@ -406,8 +444,13 @@ def _resolve_with(client, title, authors, year, mailto, sources=SOURCES):  # noq
     steps = {"s2": lambda: [_s2(client, title)],
              "crossref": lambda: _crossref_search(client, title, mailto),
              "openalex": lambda: _openalex_search(client, title, mailto)}
+    # 프리프린트로 찾았으면 바로 돌려주지 않고 출판본을 더 찾아본다 — 사다리의 첫 칸에서 멈추면
+    # 뒤 출처에 있는 출판본을 영영 못 본다. 끝까지 없으면 이 프리프린트를 쓴다.
+    held: dict | None = None
     for name in sources:
         if source_down(name):  # 레이트리밋에 걸린 출처는 건너뛴다
+            continue
+        if held and name not in _PUBLISHED_SEARCH:
             continue
         try:
             cands = [c for c in steps[name]() if c]
@@ -424,8 +467,46 @@ def _resolve_with(client, title, authors, year, mailto, sources=SOURCES):  # noq
             continue
         _STRIKES[name] = 0  # 한 번 성공하면 지금까지의 실패는 잊는다
         found = _best(title, cands, authors=authors, year=year)
-        if found:
-            return found
+        if not found:
+            continue
+        if not is_preprint(found):
+            return _published_over(found, held)
+        held = held or found
+    if held:
+        return _published_by_relation(client, held, mailto) or held
+    return None
+
+
+def _published_over(found: dict, preprint: dict | None) -> dict:
+    """출판본 신원에 버린 프리프린트의 흔적(arXiv 번호·DOI)을 남긴다 — 무엇을 버렸는지 보이게."""
+    if not preprint:
+        return found
+    out = dict(found)
+    if not out.get("arxiv") and preprint.get("arxiv"):
+        out["arxiv"] = preprint["arxiv"]
+    if preprint.get("doi") and preprint.get("doi") != out.get("doi"):
+        out["preprint_doi"] = preprint["doi"]
+    return out
+
+
+def _published_by_relation(client, preprint: dict, mailto: str | None) -> dict | None:  # noqa: ANN001
+    """프리프린트의 Crossref 기록이 `relation.is-preprint-of`로 가리키는 출판본 (없으면 None).
+
+    제목 검색으로 못 찾은 출판본(제목이 바뀐 경우)을 잡는 마지막 길이다. 저장소가 직접 등록한
+    관계라 게이트를 다시 거치지 않는다. arXiv DOI는 DataCite라 Crossref에 없으므로 묻지 않는다.
+    """
+    doi = str(preprint.get("doi") or "")
+    if not doi or doi.startswith(_ARXIV_DOI_PREFIX) or source_down("crossref"):
+        return None
+    try:
+        msg = (_get(client, f"{CROSSREF_URL}/{doi}", {}, mailto=mailto).json() or {}) \
+            .get("message") or {}
+    except Exception:  # noqa: BLE001 — 관계가 없거나 못 받으면 프리프린트를 그대로 쓴다
+        return None
+    for rel in (msg.get("relation") or {}).get("is-preprint-of") or []:
+        if str(rel.get("id-type") or "").lower() == "doi" and rel.get("id"):
+            return {**preprint, "doi": str(rel["id"]), "kind": "", "venue": "",
+                    "preprint": False, "preprint_doi": doi}
     return None
 
 
@@ -467,17 +548,30 @@ def _fetch_with(client, title, authors, year, mailto):  # noqa: ANN001, ANN202
     found = _resolve_with(client, title, authors, year, mailto)
     if not found:
         return None
-    record = {k: v for k, v in found.items() if k != "source"}
+    record = {k: v for k, v in found.items() if k not in ("source", "preprint")}
     record["meta_source"] = found["source"]
     entry = _crossref_bibtex(client, found.get("doi", ""))
     if entry:
         record.update(_from_publisher(entry))
         record["meta_source"] = f"{found['source']}+crossref"
-    elif found.get("arxiv") and not record.get("venue"):
-        # 출판 기록도 학회명도 없다 → 진짜 프리프린트다. **학회명이 있으면 misc로 내리지 않는다** —
-        # 실측: 2025년 ACM 논문들은 DOI가 아직 Crossref에 없어 여기로 떨어지는데, 학회는 이미
-        # 확정돼 있다. 그걸 @misc로 만들면 학회 발표 논문이 프리프린트 인용으로 둔갑한다.
-        record["kind"] = "misc"
+        if is_preprint(found):
+            # 출판본을 끝내 못 찾은 프리프린트. Crossref는 이것도 `@article`로 주지만 실린 저널이
+            # 없다(실측: TechRxiv 항목에 journal 없이 publisher만) — 프리프린트 인용은 @misc다.
+            record["kind"] = "misc"
+    else:
+        # 출판 기록이 없다 → 신원 확인에 쓴 출처의 **저자 표기를 쓰지 않는다**. S2는 저자 이름을
+        # 지어낸다(실측: PDF의 'Lifu Huang'을 'Li-Fu Huang'으로, arXiv의 'Qwen: An Yang'을
+        # 'Qwen An Yang'으로). 출판사 기록이 없으면 PDF에 적힌 이름이 가장 정확하다.
+        pdf_authors = [str(a).strip() for a in (authors or []) if str(a).strip()]
+        if pdf_authors:
+            record["authors"] = pdf_authors
+        if found.get("arxiv") and not record.get("venue"):
+            # 출판 기록도 학회명도 없다 → 진짜 프리프린트다. **학회명이 있으면 misc로 내리지
+            # 않는다** — 실측: 2025년 ACM 논문들은 DOI가 아직 Crossref에 없어 여기로 떨어지는데,
+            # 학회는 이미 확정돼 있다. 그걸 @misc로 만들면 학회 발표 논문이 프리프린트 인용으로 둔갑한다.
+            record["kind"] = "misc"
+        if not record.get("year") and arxiv_id(record):
+            record["year"] = 2000 + int(arxiv_id(record)[:2])  # 2412.15115 → 2024 (첫 판 연도)
     record["retracted"] = _RETRACTED_RE.match(str(record.get("title") or "")) is not None
     return record
 
@@ -604,6 +698,10 @@ def keep_old_values(new: dict, old: dict | None) -> dict:
     (다른 저자 목록과 섞이면 안 된다), 저자가 비었을 때만 옛 저자·표기를 함께 남긴다.
     """
     if not old:
+        return new
+    if new.get("doi") and old.get("doi") and str(new["doi"]).lower() != str(old["doi"]).lower():
+        # 다른 판본을 받았다(프리프린트 → 출판본). 옛 판본의 month·publisher가 새 판본에 섞이면
+        # 어느 쪽도 아닌 항목이 된다(예: 새 기록에 month가 없으면 TechRxiv 프리프린트의 'feb'가 남는다).
         return new
     out = dict(new)
     for key, value in old.items():
@@ -733,6 +831,208 @@ def prefer_fuller_authors(record: dict, pdf_authors) -> dict:  # noqa: ANN001
     out = dict(record)
     out["authors"] = list(ours)
     out.pop("author_latex", None)  # 우리 이름으로 다시 접게 한다
+    return out
+
+
+def _given(name: str) -> tuple[str, str]:
+    """저자 표기 → (성 키, 이름 부분). 'Huang, Li-Fu'·'Li-Fu Huang' 둘 다 ('huang', 'Li-Fu')."""
+    text = str(name or "").strip()
+    if "," in text:
+        given = text.split(",", 1)[1].strip()
+    else:
+        given = " ".join(text.split()[:-1])
+    return _norm_name(text), given
+
+
+def _given_key(given: str) -> str:
+    """이름 부분을 하이픈·공백·마침표·대소문자 차이 없이 견주는 키 ('Li-Fu' == 'Lifu')."""
+    return re.sub(r"[\s\-.‐–]", "", given).lower()
+
+
+def _pdf_given_names(record: dict, ours: list[str]) -> dict:
+    """출처의 이름이 PDF 이름과 **하이픈·띄어쓰기·대소문자만** 다르면 PDF 표기를 쓴다.
+
+    실측: S2가 'Lifu Huang'을 'Li-Fu Huang'으로, 'Baosong Yang'을 'Bao-Song Yang'으로 준다 — 중국어
+    이름을 음절로 쪼갠 표기를 지어낸 것이다. 자기 이름을 어떻게 쓰는지는 논문 PDF가 정본이다.
+    그보다 큰 차이(악센트·철자·가운데 이름)는 건드리지 않는다 — 출판사가 PDF 오타를 바로잡아 준
+    경우가 있다(`prefer_fuller_authors`의 'Tasfa' → 'Tasfia').
+    """
+    pdf: dict[str, list[str]] = {}
+    for a in ours:
+        key, given = _given(a)
+        if key and given:
+            pdf.setdefault(key, []).append(given)
+
+    def fix(name: str) -> str:
+        key, given = _given(name)
+        if not given:
+            return name
+        same = [g for g in pdf.get(key, []) if _given_key(g) == _given_key(given)]
+        mine = same[0] if same else ""
+        if not mine or mine == given:
+            return name
+        if "," in name:
+            return f"{name.split(',', 1)[0].strip()}, {mine}"
+        return f"{mine} {name.split()[-1]}"
+
+    out = dict(record)
+    if out.get("authors"):
+        out["authors"] = [fix(a) for a in out["authors"]]
+    if out.get("author_latex"):
+        chunks = re.split(r"\s+and\s+", str(out["author_latex"]))
+        out["author_latex"] = " and ".join(fix(c) for c in chunks)
+    return out
+
+
+def _pdf_order(record: dict, ours: list[str]) -> dict:
+    """첫 저자가 PDF와 다르면: 같은 사람들이면 PDF 순서로 고치고, 아니면 검토 표시만 단다.
+
+    실측: TechRxiv 프리프린트 기록이 Guo 외 2023의 저자를 'Wang, Guo, …' 순으로 등록해 뒀다(PDF와
+    출판본은 Guo가 첫 저자). 첫 저자는 인용 표기('Guo et al.')를 정하므로 틀리면 안 된다. 같은
+    사람들인데 순서만 다르면 PDF가 맞다 — 그 PDF가 우리가 인용하는 문서다. 구성이 다르면 어느 쪽이
+    맞는지 여기서 알 수 없으니 바꾸지 않고 사람에게 넘긴다.
+    """
+    theirs = [str(a) for a in (record.get("authors") or [])]
+    if not theirs or not ours or _norm_name(theirs[0]) == _norm_name(ours[0]):
+        return record
+    out = dict(record)
+    review = list(out.get("review") or [])
+    keys_t, keys_o = [_norm_name(a) for a in theirs], [_norm_name(a) for a in ours]
+    if sorted(keys_t) == sorted(keys_o) and len(set(keys_t)) == len(keys_t):
+        by_key = dict(zip(keys_t, theirs, strict=True))
+        out["authors"] = [by_key[k] for k in keys_o]
+        chunks = re.split(r"\s+and\s+", str(out.get("author_latex") or "")) \
+            if out.get("author_latex") else []
+        latex = {_norm_name(c): c for c in chunks}
+        if chunks and sorted(latex) == sorted(keys_o):
+            out["author_latex"] = " and ".join(latex[k] for k in keys_o)
+        else:
+            out.pop("author_latex", None)
+        review.append(f"author order follows the PDF; the online record listed {theirs[0]} first")
+    else:
+        review.append(f"first author differs: the PDF has {ours[0]}, "
+                      f"the online record has {theirs[0]}")
+    out["review"] = review
+    return out
+
+
+def settle_preprint(record: dict) -> dict:
+    """프리프린트 기록을 프리프린트답게 — 저널 없는 `@article`는 `@misc`로, 출판본 확인 표시.
+
+    `_fetch_with`가 새로 받는 기록은 이미 이렇게 저장되지만, 이 규칙 전에 받아 둔 기록
+    (`bib_source.json`)은 그대로 남아 있다(실측: Guo 2023의 TechRxiv 기록이 `@article`). 항목을
+    만들 때 한 번 더 맞춘다. arXiv 프리프린트는 표시하지 않는다 — 출판되지 않는 게 흔하다
+    (RoBERTa). 다른 저장소 DOI는 출판본이 따로 있는 경우가 많아 '다시 찾기'를 권한다.
+    """
+    if not is_preprint(record) or record.get("venue"):
+        return record
+    out = dict(record)
+    out["kind"] = "misc"
+    doi = str(out.get("doi") or "")
+    if doi and not doi.startswith(_ARXIV_DOI_PREFIX):
+        out["review"] = [*(out.get("review") or []),
+                         f"cites the preprint {doi}; look online again for a published version"]
+    return out
+
+
+def reconcile_authors(record: dict, pdf_authors) -> dict:  # noqa: ANN001
+    """받아 둔 기록의 저자를 PDF 저자와 맞춰 본 새 기록 — 항목을 만들 때마다(오프라인) 부른다.
+
+    1. PDF 저자가 **단체 하나**('Qwen Team')면 그걸 쓴다. 출처가 준 개인 명단은 PDF가 인용을
+       청하는 방식이 아니고, S2는 그 명단마저 망가뜨렸다(실측: 'Yang, Qwen An').
+    2. 출판사가 이름을 이니셜로 줄였으면 PDF 표기 (`prefer_fuller_authors`)
+    3. 하이픈·띄어쓰기만 다른 이름은 PDF 표기 (`_pdf_given_names`)
+    4. 첫 저자가 다르면 PDF 순서로 고치거나 검토 표시 (`_pdf_order`)
+    """
+    from narani import bibtex
+
+    ours = [str(a).strip() for a in (pdf_authors or []) if str(a).strip()]
+    if not ours:
+        return record
+    if len(ours) == 1 and bibtex.is_corporate(ours[0]):
+        out = dict(record)
+        out["authors"] = ours
+        out.pop("author_latex", None)
+        return out
+    out = prefer_fuller_authors(record, ours)
+    out = _pdf_given_names(out, ours)
+    return _pdf_order(out, ours)
+
+
+# --- 출판 기록이 없는 문서: 기술 보고서로 추정 ---------------------------------
+
+# 문서 스스로 보고서라고 밝힌 표기. 제목 안의 'Technical Report'(Qwen2.5 Technical Report)는
+# 세지 않는다 — 그건 arXiv 프리프린트의 제목일 뿐이다(`guess_report`가 제목을 지우고 찾는다).
+_REPORT_RE = re.compile(r"\btech(?:nical)?\.?\s+rep(?:ort)?\b|\breport\s+no\.?\b|"
+                        r"\bworking\s+paper\b|\bTR[-\s]?\d", re.I)
+# 학위논문은 보고서가 아니다 — 이 표기가 있으면 추정하지 않는다
+_THESIS_RE = re.compile(r"\b(thesis|dissertation)\b", re.I)
+# 소속 문구에서 기관 이름 조각을 고르는 표지. 앞의 것일수록 기관 이름답다.
+_INSTITUTION_RES = (
+    re.compile(r"universit|institut|college|polytechni|\btech\b|école|hochschule", re.I),
+    re.compile(r"laborator|\blabs?\b|research|centre|center|\bunit\b|inc\.?$|corporation|ltd",
+               re.I),
+)
+
+
+def _institution(affiliations: list[str]) -> str:
+    """소속 문구들 → 기관 이름 하나. 가장 많이 나온 소속에서 대학·연구소 조각을 고른다.
+
+    'Computer Science, Virginia Tech, VA, USA' → 'Virginia Tech' (학과·주·나라를 뗀다).
+    쉼표가 없으면('Cyberspace Research Unit University of Central Lancashire') 통째로 쓴다.
+    """
+    from collections import Counter
+
+    lines = [" ".join(str(a).split()) for a in affiliations if str(a).strip()]
+    lines = [a for a in lines if "@" not in a and len(a) < 160]
+    if not lines:
+        return ""
+    common = Counter(lines).most_common()
+    top = [a for a, n in common if n == common[0][1]]
+    line = next(a for a in lines if a in top)  # 동률이면 먼저 나온 것
+    parts = [p.strip() for p in line.split(",") if p.strip()]
+    for pattern in _INSTITUTION_RES:
+        hit = [p for p in parts if pattern.search(p)]
+        if hit:
+            return hit[0] if len(parts) > 1 else line
+    return ""
+
+
+def guess_report(record: dict, *, affiliations=(), front_text: str = "") -> dict:  # noqa: ANN001
+    """출판 기록이 없는 문서를 `@techreport`로 추정한 새 기록 (해당하지 않으면 그대로).
+
+    실측: O'Connell 2003(대학 연구소 보고서)과 SERI 2021(Virginia Tech 보고서)이 DOI도 학회도
+    arXiv도 없어 저자·제목·연도만 남은 `@misc`가 됐다. 두 PDF 어디에도 'technical report'라는
+    말은 없다 — 그래서 문구만 보지 않고 **'출판 기록이 없고 소속 기관이 적혀 있다'**를 신호로 쓴다.
+    추정이므로 항상 검토 표시(`review`)를 단다.
+    """
+    from narani import bibtex
+
+    venue = " ".join(str(record.get("venue") or "").split())
+    kind = str(record.get("kind") or "").lower() or bibtex.entry_kind(venue)
+    if kind != "misc" or venue or record.get("doi") or arxiv_id(record):
+        return record
+    text = str(front_text or "")
+    title = str(record.get("title") or "")
+    if len(title) >= MIN_CONTAINED_LEN // 2:  # 짧은 제목을 지우면 본문 단어까지 지워진다
+        text = re.sub(re.escape(title), " ", text, flags=re.I)
+    if _THESIS_RE.search(text):
+        return record
+    stated = bool(_REPORT_RE.search(text))
+    institution = _institution(list(affiliations or []))
+    if not stated and not institution:
+        return record
+    out = dict(record)
+    out["kind"] = "techreport"
+    review = list(out.get("review") or [])
+    if institution:
+        out["institution"] = institution
+        why = "the PDF calls itself a report" if stated else \
+            "no publisher record; guessed from the PDF affiliation"
+        review.append(f"entry type @techreport is a guess ({why}); check institution and number")
+    else:
+        review.append("entry type @techreport is a guess; institution not found in the PDF")
+    out["review"] = review
     return out
 
 

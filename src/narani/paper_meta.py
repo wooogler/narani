@@ -352,10 +352,36 @@ def naming_base_for(wd: WorkDir) -> str:
     """
     from narani import library
 
-    meta = load(wd)
+    meta = naming_meta(wd)
     if not meta:
         return ""
     return folder_base(meta, project=library.project_of(wd))  # 이름 규칙은 컬렉션마다 다를 수 있다
+
+
+def cited_year(wd: WorkDir) -> int | None:
+    """참고문헌 항목에 찍힐 연도 — 받아 둔 출판 기록의 연도, 없으면 PDF에서 읽은 연도.
+
+    이름 규칙의 `{year}`는 이 값을 쓴다. 폴더 이름이 곧 인용 키라 키 연도와 항목 연도가 같아야
+    한다(실측: `2025_Qwen25TechnicalReport_Team`인데 항목은 arXiv 2412.15115의 2024).
+    출판본이 있으면 출판 연도, 프리프린트뿐이면 그 첫 판 연도가 기록에 들어 있다(§bibsource).
+    사용자가 연도를 손으로 고쳤으면 그 값이 이긴다.
+    """
+    from narani import bibsource
+
+    meta = load(wd) or {}
+    if "year" in (meta.get("user_fields") or []):
+        return meta.get("year")
+    record = bibsource.load(wd)
+    return (record or {}).get("year") or meta.get("year")
+
+
+def naming_meta(wd: WorkDir) -> dict | None:
+    """이름 규칙에 넣을 서지 — paper_meta에 연도만 `cited_year`로 바꾼 것 (서지가 없으면 None)."""
+    meta = load(wd)
+    if not meta:
+        return None
+    year = cited_year(wd)
+    return {**meta, "year": year} if year else meta
 
 
 def _rename_to(wd: WorkDir, base: str, workspace) -> WorkDir:  # noqa: ANN001 — Path | str
