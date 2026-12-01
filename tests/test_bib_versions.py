@@ -1,7 +1,9 @@
 """어느 판본을 인용하는가 — 프리프린트 대 출판본, 저자 표기, 출판 기록 없는 보고서, 키 연도.
 
-다섯 사례 모두 RYLAI CHI 2027 데모 저장소의 `references.bib`에서 실측한 오류다. 응답 모양은
-2026-12에 실제 Crossref·Semantic Scholar가 준 것을 줄여 옮겼다(네트워크는 쓰지 않는다).
+다섯 사례 모두 RYLAI CHI 2027 데모 저장소의 `references.bib`에서 실측한 오류다. Crossref 제목
+검색·BibTeX 변환과 Semantic Scholar(Qwen·SERI) 응답은 2026-12에 실제로 받은 것을 줄여 옮겼다.
+`relation.is-preprint-of` 응답만 지어낸 것이다 — 이 TechRxiv 기록에는 실제로 관계가 없다(그래서
+제목 검색에서 출판본을 고르는 게 실제로 일한 경로다). 네트워크는 쓰지 않는다.
 
 1. Guo 외 2023 — Crossref 제목 검색 1위가 TechRxiv 프리프린트, 출판본(IEEE ICTAI)은 3위
 2. 같은 논문 — 프리프린트 기록의 저자 순서가 틀렸다(Wang 먼저, PDF는 Guo 먼저)
@@ -76,16 +78,20 @@ _GUO_SEARCH = _Resp({"message": {"items": [
              [("Sarah", "Pedersen")], "journal-article", "Journal of Youth Studies"),
 ]}})
 
-_ICTAI_BIB = """@inproceedings{Guo_2023, title={Authentic Dialogue Generation to Improve Youth’s
-  Awareness of Cybergrooming for Online Safety}, booktitle={2023 IEEE 35th International Conference
-  on Tools with Artificial Intelligence (ICTAI)}, publisher={IEEE},
-  author={Guo, Zhen and Wang, Pei and Huang, Lifu and Cho, Jin-Hee}, year={2023}, month=nov,
-  pages={64–69}, DOI={10.1109/ictai59109.2023.00017}}"""
+# 실제 Crossref 변환 응답 그대로 (2026-12)
+_ICTAI_BIB = (
+    " @inproceedings{Guo_2023, title={Authentic Dialogue Generation to Improve Youth’s Awareness of "
+    "Cybergrooming for Online Safety}, url={http://dx.doi.org/10.1109/ictai59109.2023.00017}, "
+    "DOI={10.1109/ictai59109.2023.00017}, booktitle={2023 IEEE 35th International Conference on "
+    "Tools with Artificial Intelligence (ICTAI)}, publisher={IEEE}, author={Guo, Zhen and Wang, Pei "
+    "and Huang, Lifu and Cho, Jin-Hee}, year={2023}, month=Nov, pages={64–69} }")
 
-_TECHRXIV_BIB = """@article{Wang_2023, title={Authentic Dialogue Generation to Improve Youth’s
-  Awareness of Cybergrooming for Online Safety}, publisher={Institute of Electrical and Electronics
-  Engineers (IEEE)}, author={Wang, Pei and Guo, Zhen and Huang, Lifu and Cho, Jin-Hee},
-  year={2023}, month=feb, DOI={10.36227/techrxiv.22102466}}"""
+_TECHRXIV_BIB = (
+    " @article{Wang_2023, title={Authentic Dialogue Generation to Improve Youth’s Awareness of "
+    "Cybergrooming for Online Safety}, url={http://dx.doi.org/10.36227/techrxiv.22102466}, "
+    "DOI={10.36227/techrxiv.22102466}, publisher={Institute of Electrical and Electronics Engineers "
+    "(IEEE)}, author={Wang, Pei and Guo, Zhen and Huang, Lifu and Cho, Jin-Hee}, year={2023}, "
+    "month=Feb }")
 
 
 # --- 1. 프리프린트보다 출판본 ------------------------------------------------
@@ -127,7 +133,8 @@ def test_a_preprint_found_first_keeps_looking_for_the_published_version():
             "publicationVenue": {}, "journal": {}}]}),
         "api.crossref.org": _GUO_SEARCH,
     })
-    got = bibsource.resolve(_GUO, authors=_GUO_PDF_AUTHORS, year=2023, client=client)
+    got = bibsource.resolve(_GUO, authors=_GUO_PDF_AUTHORS, year=2023, client=client,
+                            look_further=True)  # `fetch`가 쓰는 방식
 
     assert got["doi"] == _ICTAI
     assert got["preprint_doi"] == _TECHRXIV  # 무엇을 버렸는지 기록에 남긴다
@@ -152,7 +159,7 @@ def test_a_crossref_preprint_relation_points_to_the_published_doi():
 
     client = _Routed({})
     got = bibsource.resolve(_GUO, authors=_GUO_PDF_AUTHORS, year=2023, client=client,
-                            sources=("s2", "crossref"))
+                            sources=("s2", "crossref"), look_further=True)
 
     assert got["doi"] == _ICTAI and got["preprint_doi"] == _TECHRXIV
 
@@ -249,11 +256,14 @@ def test_matching_first_authors_add_no_review_note():
 # --- 3. 단체 저자·지어낸 하이픈 -------------------------------------------------
 
 
+# 실제 S2 응답에서 저자를 44명 중 셋만 남겼다 (2026-12)
 _QWEN_S2 = _Resp({"data": [{
     "title": "Qwen2.5 Technical Report", "year": 2024,
-    "externalIds": {"ArXiv": "2412.15115", "DOI": "10.48550/arXiv.2412.15115"},
+    "externalIds": {"ArXiv": "2412.15115", "DBLP": "journals/corr/abs-2412-15115",
+                    "DOI": "10.48550/arXiv.2412.15115", "CorpusId": 274859421},
     "authors": [{"name": n} for n in ("Qwen An Yang", "Bao-Song Yang", "Bei-Chen Zhang")],
-    "publicationVenue": {}, "journal": {"name": "ArXiv"}, "venue": "arXiv.org"}]})
+    "publicationVenue": {"name": "arXiv.org", "alternate_names": ["ArXiv"]},
+    "journal": {"name": "ArXiv", "volume": "abs/2412.15115"}, "venue": "arXiv.org"}]})
 
 
 def test_a_team_author_from_the_pdf_becomes_one_braced_name():
@@ -282,9 +292,9 @@ def test_without_a_publisher_record_the_pdf_author_names_are_used():
     client = _Client({
         "semanticscholar": _Resp({"data": [{
             "title": "SERI: Generative Chatbot Framework for Cybergrooming Prevention",
-            "year": 2021, "externalIds": {},
+            "year": 2021, "externalIds": {"CorpusId": 251498190}, "venue": "",
             "authors": [{"name": n} for n in ("Pei Wang", "Zhen Guo", "Li-Fu Huang", "Jin-Hee Cho")],
-            "publicationVenue": {}, "journal": {}}]}),
+            "publicationVenue": None, "journal": None}]}),
     })
     pdf = ["Pei Wang", "Zhen Guo", "Lifu Huang", "Jin-Hee Cho"]
     got = bibsource.fetch("SERI: Generative Chatbot Framework for Cybergrooming Prevention",
@@ -421,3 +431,92 @@ def test_entry_for_turns_a_recordless_report_into_a_techreport(tmp_path):
     assert text.startswith("@techreport{2003_CybersexploitationGrooming_OConnell,")
     assert "University of Central Lancashire" in text and "x-review" in text
     assert "citation key year" not in text  # 2003 = 2003
+
+
+# --- 넓게 적용되는 규칙의 오탐 막기 -------------------------------------------
+
+
+def test_a_same_title_paper_by_other_people_does_not_replace_our_preprint():
+    """게이트는 긴 제목이면 제목만으로 통과시킨다 — 프리프린트를 버릴 때는 저자까지 겹쳐야 한다."""
+    client = _Client({
+        "semanticscholar": _QWEN_S2,
+        "api.crossref.org/works": _Resp({"message": {"items": [
+            _cr_item("Qwen2.5 Technical Report", 2025, "10.9999/other", [("Ann", "Other")],
+                     "journal-article", "Some Journal")]}}),
+    })
+    got = bibsource.resolve("Qwen2.5 Technical Report", authors=["An Yang"], client=client,
+                            look_further=True)
+    assert got["arxiv"] == "2412.15115" and got["doi"] == "10.48550/arXiv.2412.15115"
+
+
+def test_reference_lookups_do_not_spend_extra_requests_on_preprints():
+    """`cite.resolve`가 쓰는 기본값은 사다리를 더 내려가지 않는다 (참고문헌 수백 건 × 요청)."""
+    client = _Client({"semanticscholar": _QWEN_S2})
+    got = bibsource.resolve("Qwen2.5 Technical Report", client=client)
+    assert got["arxiv"] == "2412.15115"
+    assert client.calls == [bibsource.S2_MATCH_URL]
+
+
+def test_a_truncated_pdf_author_list_does_not_replace_the_source_list():
+    client = _Client({"semanticscholar": _Resp({"data": [{
+        "title": "SERI: Generative Chatbot Framework for Cybergrooming Prevention", "year": 2021,
+        "externalIds": {}, "venue": "", "publicationVenue": None, "journal": None,
+        "authors": [{"name": n} for n in ("Pei Wang", "Zhen Guo", "Li-Fu Huang", "Jin-Hee Cho")]}]})})
+    got = bibsource.fetch("SERI: Generative Chatbot Framework for Cybergrooming Prevention",
+                          authors=["Pei Wang", "Zhen Guo"], year=2021, client=client)
+    assert len(got["authors"]) == 4
+
+
+@pytest.mark.parametrize("front", [
+    "Permission to make digital or hard copies of all or part of this work ... © 2024 ACM",
+    "arXiv:2401.01234v2 [cs.CL] 3 Jan 2024",
+    "https://doi.org/10.1145/3613904.3642000",
+    "In Proceedings of the 2024 Conference on Empirical Methods",
+])
+def test_a_published_looking_paper_whose_lookup_failed_is_not_called_a_report(front):
+    """조회가 실패한 것(레이트리밋·오프라인)과 기록이 정말 없는 것을 머리말의 흔적으로 가른다."""
+    got = bibsource.guess_report({"title": "A Study of Things", "authors": ["A B"]},
+                                 affiliations=["Virginia Tech"], front_text=front)
+    assert got.get("kind") != "techreport" and "review" not in got
+
+
+def test_person_names_are_not_mistaken_for_teams():
+    for name in ("The Anh Han", "Qingyao Ai", "Kevin Groupe"):
+        assert not bibtex.is_corporate(name)
+    for name in ("Qwen Team", "Gemini Team", "The SciPy Community", "Meta AI"):
+        assert bibtex.is_corporate(name)
+
+
+def test_a_lost_diacritic_is_not_a_different_first_author():
+    record = {"authors": ["Kathrin Söllner", "Ann Other"]}
+    assert "review" not in bibsource.reconcile_authors(record, ["Kathrin Sollner", "Ann Other"])
+
+
+def test_bulk_naming_keeps_the_year_an_existing_key_already_uses(qwen_wd):
+    """일괄 정리는 원고가 이미 `\\cite`하는 키를 이 규칙 때문에 바꾸지 않는다 — 한 편씩 바꾼다."""
+    bibsource.update_workdir(qwen_wd, client=_Client({"semanticscholar": _QWEN_S2}))
+    assert paper_meta.naming_meta(qwen_wd, keep_key_year=True)["year"] == 2025  # PDF 연도 키 유지
+    assert paper_meta.naming_meta(qwen_wd)["year"] == 2024  # 한 편 이름 바꾸기·힌트는 인용 연도
+
+
+def test_all_caps_or_period_only_pdf_names_do_not_replace_the_record():
+    """실측(서재 404편 비교): PDF가 'JAMES B.'처럼 대문자로 찍거나 마침표만 다른 경우는 옮기지 않는다."""
+    record = {"authors": ["James B. Avey", "Robert L Bangert-Drowns"],
+              "author_latex": "Avey, James B. and Bangert-Drowns, Robert L"}
+    got = bibsource.reconcile_authors(record, ["JAMES B. AVEY", "Robert L. Bangert-Drowns"])
+    assert got["author_latex"] == "Avey, James B. and Bangert-Drowns, Robert L"
+
+
+def test_entry_for_reads_the_pdf_first_page_before_guessing_a_report(tmp_path, monkeypatch):
+    """조회가 안 된 학회 논문(ChainForge, CHI '24 실측)은 ACM 문구가 PDF 1페이지에만 있다."""
+    work = WorkDir(tmp_path / "2024_ChainForge_Arawjo" / "2024_ChainForge_Arawjo.md4")
+    work.ensure()
+    work.paper_meta_json.write_text(json.dumps(
+        {"title": "ChainForge: A Visual Toolkit for Prompt Engineering", "authors": ["Ian Arawjo"],
+         "year": 2024, "venue": ""}), encoding="utf-8")
+    work.authors_json.parent.mkdir(parents=True, exist_ok=True)
+    work.authors_json.write_text(json.dumps([{"name": "Ian Arawjo",
+                                              "affiliations": ["Harvard University"]}]))
+    monkeypatch.setattr(paper_meta, "_pdf_head", lambda wd, limit=700: (
+        "Permission to make digital or hard copies of all or part of this work for personal"))
+    assert bibtex.entry_for(work)[1].startswith("@misc{")

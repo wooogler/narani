@@ -68,14 +68,14 @@ _KINDS = ("article", "inproceedings", "incollection", "book", "inbook", "phdthes
           "mastersthesis", "techreport", "misc", "unpublished", "proceedings")
 # \uc774 \uc885\ub958\ub4e4\uc740 venue\ub97c booktitle\uc5d0 \uc801\ub294\ub2e4 (@article\ub9cc journal, \ub098\uba38\uc9c0\ub294 \ubcc4\ub3c4 \ud544\ub4dc\uac00 \uc5c6\ub2e4)
 _BOOKTITLE_KINDS = ("inproceedings", "incollection", "inbook", "proceedings")
-# \ub2e8\uccb4 \uc800\uc790\uc758 \ub05d \ub2e8\uc5b4 (`is_corporate`). 'AI'\ub294 \ub300\ubb38\uc790\ub9cc \u2014 'Qingyao Ai' \uac19\uc740 \uc131\uc774 \uc788\ub2e4.
+# 단체 저자의 끝 단어 (`is_corporate`). 'AI'는 대문자만 — 'Qingyao Ai' 같은 성이 있다.
 _CORPORATE_RE = re.compile(
     r"(?i:\b(team|consortium|collaboration|community|group|labs?|laboratory|inc\.?|corp\.?|"
     r"corporation|ltd\.?|llc|foundation|institute|association|committee|council|project|"
     r"organi[sz]ation|initiative|society|alliance|contributors|developers))$|"
-    r"\bAI$|^(?i:the)\s")
-# \uc0ac\ub78c\uc774 \ud655\uc778\ud574\uc57c \ud560 \ud56d\ubaa9\uc5d0 \ub2e4\ub294 \ud544\ub4dc. BibTeX\u00b7biber\ub294 \ubaa8\ub974\ub294 \ud544\ub4dc\ub97c \uc870\uc6a9\ud788 \ubb34\uc2dc\ud558\ubbc0\ub85c \ucc38\uace0\ubb38\ud5cc\uc5d0
-# \ucc0d\ud788\uc9c0 \uc54a\uace0, .bib\uc744 \uc5f4\uba74 \ubcf4\uc778\ub2e4. `note`\ub294 \uc4f0\uc9c0 \uc54a\ub294\ub2e4 \u2014 \ub300\ubd80\ubd84\uc758 \uc2a4\ud0c0\uc77c\uc774 \ubcf8\ubb38\uc5d0 \ucc0d\ub294\ub2e4.
+    r"\bAI$")
+# 사람이 확인해야 할 항목에 다는 필드. BibTeX·biber는 모르는 필드를 조용히 무시하므로 참고문헌에
+# 찍히지 않고, .bib을 열면 보인다. `note`는 쓰지 않는다 — 대부분의 스타일이 본문에 찍는다.
 REVIEW_FIELD = "x-review"
 
 
@@ -278,8 +278,10 @@ def entry_for(wd) -> tuple[str, str] | None:  # noqa: ANN001 — WorkDir
     if record:  # 저자를 PDF와 맞춰 본다 — 단체 저자·이니셜·지어낸 하이픈·첫 저자 (§reconcile_authors)
         record = bibsource.reconcile_authors(bibsource.settle_preprint(record),
                                              meta.get("authors"))
-    source = bibsource.guess_report(record or meta, affiliations=_affiliations(wd),
-                                    front_text=_front(wd))
+    source = record or meta
+    if bibsource.report_candidate(source):  # 드문 경우에만 소속·머리말·PDF 1페이지를 읽는다
+        source = bibsource.guess_report(source, affiliations=_affiliations(wd),
+                                        front_text=_front(wd))
     year_note = _key_year_note(wd.root.stem, source.get("year"))
     if year_note:
         source = {**source, "review": [*(source.get("review") or []), year_note]}
@@ -323,12 +325,15 @@ def _affiliations(wd) -> list[str]:  # noqa: ANN001 — WorkDir
 
 
 def _front(wd, limit: int = 3000) -> str:  # noqa: ANN001 — WorkDir
-    """머리말(제목~첫 절 제목 앞) + 걷어낸 저작권 문구 — '기술 보고서' 표기를 찾는 데만 쓴다.
+    """머리말(제목~첫 절 제목 앞) + 걷어낸 저작권 문구 + PDF 1페이지 — 보고서 추정(§guess_report)용.
 
     본문까지 보면 서론이 인용한 남의 보고서('Tech. Rep.')를 이 문서의 표기로 잘못 읽는다.
-    PDF는 열지 않는다 — 내보내기마다 불리는 경로라 파일 두 개만 읽는다.
+    PDF 1페이지를 넣는 이유: arXiv 도장·ACM 저작권 문구는 추출 때 걷혀 마크다운에 없다.
+    `report_candidate`를 통과한 드문 논문에서만 불린다(PDF를 여는 비용).
     """
-    parts = []
+    from narani import paper_meta
+
+    parts = [paper_meta._pdf_head(wd, limit=20_000)]
     try:
         head = wd.raw_md.read_text(encoding="utf-8")[:limit]
         heads = [m.start() for m in re.finditer(r"(?m)^#", head)]

@@ -146,8 +146,12 @@ def _venue(name: str) -> str:
 
 def _norm_name(name: str) -> str:
     """저자 성만 소문자 ASCII로 — 'S{\\"o}llner' · 'Söllner' · 'Soellner'를 견주기 위한 거친 정규화."""
+    import unicodedata
+
     plain = re.sub(r"\\[a-zA-Z]+|[{}\\]", "", str(name or ""))
     last = plain.split(",")[0] if "," in plain else (plain.split()[-1] if plain.split() else "")
+    # 악센트는 떼고 비교한다 — 지우면 'Söllner'가 'sllner'가 되어 PDF의 'Sollner'와 어긋난다
+    last = "".join(c for c in unicodedata.normalize("NFKD", last) if not unicodedata.combining(c))
     return re.sub(r"[^a-z]", "", last.lower())
 
 
@@ -398,7 +402,8 @@ def _best(title: str, cands: list[dict], *, authors=None, year=None) -> dict | N
         gap = 0.0
         if year and c.get("year"):
             gap = -abs(int(year) - int(c["year"]))
-        return not is_preprint(c), sim(c), gap
+        # 제목이 같아도 저자가 다르면 다른 글이다 — 출판본 우선은 저자가 겹칠 때만
+        return not is_preprint(c) and _shares_author(c, authors), sim(c), gap
 
     top = max(sim(c) for c in ok)
     return max((c for c in ok if sim(c) >= top - _VERSION_SLACK), key=rank)
@@ -413,18 +418,29 @@ BULK_SOURCES = ("crossref", "s2", "openalex")
 
 
 def resolve(title: str, *, authors=None, year: int | None = None,  # noqa: ANN001
-            mailto: str | None = None, client=None, sources=SOURCES) -> dict | None:  # noqa: ANN001
+            mailto: str | None = None, client=None, sources=SOURCES,  # noqa: ANN001
+            look_further: bool = False) -> dict | None:
     """제목(+저자·연도) → 이 논문의 신원 {title, authors, year, venue, kind, doi, arxiv, source}.
 
     Ai2 Semantic Scholar > Crossref > OpenAlex 순(`sources`로 바꿀 수 있다). 같은 논문으로
     확정되지 않으면 None (억지로 하나 고르지 않는다 — 틀린 서지가 빈 서지보다 나쁘다).
+
+    `look_further`: 프리프린트로 찾았으면 사다리를 계속 내려가 출판본을 찾는다. 논문 한 편의
+    서지(`fetch`)는 켜고, 참고문헌 수백 건을 훑는 `cite.resolve`는 끈다 — 건마다 요청이 늘면
+    레이트리밋에 더 자주 걸린다. 끈 쪽도 한 출처의 후보들 안에서는 출판본을 고른다(`_best`).
     """
     if client is not None:
-        return _resolve_with(client, title, authors, year, mailto, sources)
+        return _resolve_with(client, title, authors, year, mailto, sources, look_further)
     import httpx
 
     with httpx.Client(follow_redirects=True) as c:
-        return _resolve_with(c, title, authors, year, mailto, sources)
+        return _resolve_with(c, title, authors, year, mailto, sources, look_further)
+
+
+def _shares_author(cand: dict, authors) -> bool:  # noqa: ANN001
+    """후보가 이 저자들과 성이 하나라도 겹치는지. 비교할 저자가 없으면 참(확인할 수 없을 뿐)."""
+    ours = surnames(authors)
+    return not ours or bool(ours & surnames(cand.get("authors")))
 
 
 def _queryable(title: str, authors) -> bool:  # noqa: ANN001
@@ -438,7 +454,8 @@ def _queryable(title: str, authors) -> bool:  # noqa: ANN001
     return bool(authors) or len(str(title).split()) >= MIN_TITLE_WORDS
 
 
-def _resolve_with(client, title, authors, year, mailto, sources=SOURCES):  # noqa: ANN001, ANN202
+def _resolve_with(client, title, authors, year, mailto, sources=SOURCES,  # noqa: ANN001, ANN202
+                  look_further=False):  # noqa: ANN001
     if not _queryable(title, authors):
         return None
     steps = {"s2": lambda: [_s2(client, title)],
@@ -469,7 +486,12 @@ def _resolve_with(client, title, authors, year, mailto, sources=SOURCES):  # noq
         found = _best(title, cands, authors=authors, year=year)
         if not found:
             continue
-        if not is_preprint(found):
+        if held and not is_preprint(found) and not _shares_author(
+                found, list(authors or []) + list(held.get("authors") or [])):
+            # 게이트는 긴 제목이면 제목만으로 통과시킨다. 프리프린트를 버리고 갈아탈 때는
+            # 저자까지 겹쳐야 한다 — 같은 제목의 남의 논문으로 바꿔치기하지 않도록.
+            continue
+        if not is_preprint(found) or not look_further:
             return _published_over(found, held)
         held = held or found
     if held:
@@ -545,7 +567,7 @@ def fetch(title: str, *, authors=None, year: int | None = None,  # noqa: ANN001
 
 
 def _fetch_with(client, title, authors, year, mailto):  # noqa: ANN001, ANN202
-    found = _resolve_with(client, title, authors, year, mailto)
+    found = _resolve_with(client, title, authors, year, mailto, look_further=True)
     if not found:
         return None
     record = {k: v for k, v in found.items() if k not in ("source", "preprint")}
@@ -562,8 +584,11 @@ def _fetch_with(client, title, authors, year, mailto):  # noqa: ANN001, ANN202
         # 출판 기록이 없다 → 신원 확인에 쓴 출처의 **저자 표기를 쓰지 않는다**. S2는 저자 이름을
         # 지어낸다(실측: PDF의 'Lifu Huang'을 'Li-Fu Huang'으로, arXiv의 'Qwen: An Yang'을
         # 'Qwen An Yang'으로). 출판사 기록이 없으면 PDF에 적힌 이름이 가장 정확하다.
+        # 단, **같은 사람들일 때만** 바꾼다 — PDF 저자 추출이 잘렸으면(일부만 읽힘) 출처 명단이
+        # 더 낫다. 'Qwen Team' 같은 단체 저자는 항목을 만들 때 `reconcile_authors`가 맞춘다.
         pdf_authors = [str(a).strip() for a in (authors or []) if str(a).strip()]
-        if pdf_authors:
+        theirs = [_norm_name(a) for a in (record.get("authors") or [])]
+        if pdf_authors and sorted(theirs) == sorted(_norm_name(a) for a in pdf_authors):
             record["authors"] = pdf_authors
         if found.get("arxiv") and not record.get("venue"):
             # 출판 기록도 학회명도 없다 → 진짜 프리프린트다. **학회명이 있으면 misc로 내리지
@@ -844,9 +869,19 @@ def _given(name: str) -> tuple[str, str]:
     return _norm_name(text), given
 
 
-def _given_key(given: str) -> str:
-    """이름 부분을 하이픈·공백·마침표·대소문자 차이 없이 견주는 키 ('Li-Fu' == 'Lifu')."""
-    return re.sub(r"[\s\-.‐–]", "", given).lower()
+_JOINERS = re.compile(r"[\s\-‐‑–]")
+
+
+def _only_joined_differently(pdf: str, theirs: str) -> bool:
+    """두 이름 부분이 **하이픈·띄어쓰기만** 다른지 ('Lifu' / 'Li-Fu', 'Kwan-Liu' / 'Kwan‐Liu').
+
+    대소문자만 다른 것은 아니다 — PDF가 저자 이름을 전부 대문자로 찍는 양식이 많아서(실측:
+    'JAMES B.') 그걸 옮기면 오히려 망가진다. 마침표만 다른 것('Robert L' / 'Robert L.')도 아니다.
+    """
+    if pdf == theirs or pdf.isupper():
+        return False
+    a, b = _JOINERS.sub("", pdf), _JOINERS.sub("", theirs)
+    return a.lower() == b.lower() and (a != pdf or b != theirs)
 
 
 def _pdf_given_names(record: dict, ours: list[str]) -> dict:
@@ -867,7 +902,7 @@ def _pdf_given_names(record: dict, ours: list[str]) -> dict:
         key, given = _given(name)
         if not given:
             return name
-        same = [g for g in pdf.get(key, []) if _given_key(g) == _given_key(given)]
+        same = [g for g in pdf.get(key, []) if _only_joined_differently(g, given)]
         mine = same[0] if same else ""
         if not mine or mine == given:
             return name
@@ -967,6 +1002,13 @@ _REPORT_RE = re.compile(r"\btech(?:nical)?\.?\s+rep(?:ort)?\b|\breport\s+no\.?\b
                         r"\bworking\s+paper\b|\bTR[-\s]?\d", re.I)
 # 학위논문은 보고서가 아니다 — 이 표기가 있으면 추정하지 않는다
 _THESIS_RE = re.compile(r"\b(thesis|dissertation)\b", re.I)
+# 학회·저널·arXiv에 실린 글의 머리말 흔적. 출판 기록 조회가 실패한 것(레이트리밋·오프라인)과
+# '기록이 정말 없는 문서'를 가르는 데 쓴다 — 전자를 보고서로 바꾸면 학회 논문이 첫 저자 대학의
+# 보고서로 둔갑한다. 걷어낸 저작권 문구(`frontmatter.txt`)에 주로 들어 있다.
+_PUBLISHED_HINT_RE = re.compile(
+    r"\b10\.\d{4,9}/\S+|arxiv:\s*\d{4}\.\d{4,5}|©|\bcopyright\b|permission to make digital|"
+    r"\bproceedings\b|\bconference\b|\bsymposium\b|\bjournal\b|\bvol(?:ume)?\.?\s*\d|"
+    r"\bACM Reference Format\b|\bpublished (?:in|by)\b", re.I)
 # 소속 문구에서 기관 이름 조각을 고르는 표지. 앞의 것일수록 기관 이름답다.
 _INSTITUTION_RES = (
     re.compile(r"universit|institut|college|polytechni|\btech\b|école|hochschule", re.I),
@@ -998,6 +1040,18 @@ def _institution(affiliations: list[str]) -> str:
     return ""
 
 
+def report_candidate(record: dict) -> bool:
+    """보고서로 추정해 볼 만한 기록인지 — 종류가 @misc로 떨어지고 DOI·학회·arXiv가 모두 없다.
+
+    `guess_report`의 첫 관문이자, 항목을 만들 때 PDF를 열지 말지 정하는 값싼 확인이다.
+    """
+    from narani import bibtex
+
+    venue = " ".join(str(record.get("venue") or "").split())
+    kind = str(record.get("kind") or "").lower() or bibtex.entry_kind(venue)
+    return kind == "misc" and not venue and not record.get("doi") and not arxiv_id(record)
+
+
 def guess_report(record: dict, *, affiliations=(), front_text: str = "") -> dict:  # noqa: ANN001
     """출판 기록이 없는 문서를 `@techreport`로 추정한 새 기록 (해당하지 않으면 그대로).
 
@@ -1005,18 +1059,20 @@ def guess_report(record: dict, *, affiliations=(), front_text: str = "") -> dict
     arXiv도 없어 저자·제목·연도만 남은 `@misc`가 됐다. 두 PDF 어디에도 'technical report'라는
     말은 없다 — 그래서 문구만 보지 않고 **'출판 기록이 없고 소속 기관이 적혀 있다'**를 신호로 쓴다.
     추정이므로 항상 검토 표시(`review`)를 단다.
-    """
-    from narani import bibtex
 
-    venue = " ".join(str(record.get("venue") or "").split())
-    kind = str(record.get("kind") or "").lower() or bibtex.entry_kind(venue)
-    if kind != "misc" or venue or record.get("doi") or arxiv_id(record):
+    `front_text`에는 PDF 1페이지 글자까지 넣어야 한다. 실측(서재 404편): 출판 기록이 없는 15편 중
+    12편이 사실은 학회 논문·arXiv 프리프린트였고(조회가 안 됐을 뿐), 그 흔적 — arXiv 옆 도장,
+    ACM 'Permission to make digital…', DOI — 은 본문 마크다운이 아니라 PDF 1페이지에만 있었다.
+    """
+    if not report_candidate(record):
         return record
     text = str(front_text or "")
     title = str(record.get("title") or "")
     if len(title) >= MIN_CONTAINED_LEN // 2:  # 짧은 제목을 지우면 본문 단어까지 지워진다
         text = re.sub(re.escape(title), " ", text, flags=re.I)
-    if _THESIS_RE.search(text):
+    if _THESIS_RE.search(text) or _PUBLISHED_HINT_RE.search(text):
+        # 학위논문이거나, 출판된 글의 흔적(DOI·arXiv 도장·저작권·학회 문구)이 있다 — 조회가
+        # 실패했을 뿐(레이트리밋·오프라인) 보고서가 아닐 가능성이 크다.
         return record
     stated = bool(_REPORT_RE.search(text))
     institution = _institution(list(affiliations or []))

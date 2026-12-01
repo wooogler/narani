@@ -345,14 +345,15 @@ def naming_preview(template: str | None = None) -> str:
     return folder_base(_EXAMPLE_META, template)
 
 
-def naming_base_for(wd: WorkDir) -> str:
+def naming_base_for(wd: WorkDir, *, keep_key_year: bool = False) -> str:
     """이 논문을 지금 이름 규칙(주 컬렉션 설정 반영)으로 부를 기준명. 서지가 없으면 "".
 
     홈 미리보기가 `wd.root.stem`과 견줘 "이름 규칙대로면 …" 힌트를 띄울 때 쓴다.
+    `keep_key_year`는 일괄 정리(`apply_naming`)용 — `naming_meta` 참고.
     """
     from narani import library
 
-    meta = naming_meta(wd)
+    meta = naming_meta(wd, keep_key_year=keep_key_year)
     if not meta:
         return ""
     return folder_base(meta, project=library.project_of(wd))  # 이름 규칙은 컬렉션마다 다를 수 있다
@@ -375,12 +376,22 @@ def cited_year(wd: WorkDir) -> int | None:
     return (record or {}).get("year") or meta.get("year")
 
 
-def naming_meta(wd: WorkDir) -> dict | None:
-    """이름 규칙에 넣을 서지 — paper_meta에 연도만 `cited_year`로 바꾼 것 (서지가 없으면 None)."""
+def naming_meta(wd: WorkDir, *, keep_key_year: bool = False) -> dict | None:
+    """이름 규칙에 넣을 서지 — paper_meta에 연도만 `cited_year`로 바꾼 것 (서지가 없으면 None).
+
+    `keep_key_year`: 지금 이름 앞의 연도가 PDF 연도나 인용 판본 연도 중 하나면 **그대로 둔다**.
+    일괄 정리('이름 규칙 적용'·`narani enrich`의 이름 정리)가 이미 원고에서 `\\cite`하고 있는 키를
+    이 규칙 하나 때문에 몰래 바꾸지 않게 하려는 것이다. 한 편씩 '폴더 이름 바꾸기'를 누르면
+    인용 판본 연도로 바뀌고, 그 뒤 일괄 정리가 다시 PDF 연도로 되돌리지도 않는다.
+    """
     meta = load(wd)
     if not meta:
         return None
     year = cited_year(wd)
+    if keep_key_year:
+        m = re.match(r"((?:19|20)\d\d)(?=[_\-.]|$)", wd.root.stem)
+        if m and int(m.group(1)) in {year, meta.get("year")}:
+            year = int(m.group(1))
     return {**meta, "year": year} if year else meta
 
 
@@ -431,7 +442,7 @@ def apply_naming(workspace) -> dict:  # noqa: ANN001 — Path | str
     counts = {"renamed": 0, "unchanged": 0, "no_meta": 0}
     for r in recent_workdirs(ws, limit=100_000, include_hidden=True):
         wd = WorkDir(r["root"])
-        base = naming_base_for(wd)
+        base = naming_base_for(wd, keep_key_year=True)  # 이미 쓰는 인용 키의 연도는 지킨다
         if not base:
             counts["no_meta"] += 1
             continue
