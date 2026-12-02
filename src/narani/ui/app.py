@@ -2314,7 +2314,7 @@ def _auto_rename(wd: WorkDir, workspace: Path) -> WorkDir:
     from narani.workdir import rename_workdir
 
     try:
-        meta = paper_meta.load(wd)
+        meta = paper_meta.naming_meta(wd)  # 연도는 출판 기록이 있으면 그 연도 (인용 키 = 폴더 이름)
         base = paper_meta.folder_base(meta) if meta else ""
         return rename_workdir(wd, base, Path(workspace)) if base else wd
     except OSError:
@@ -6925,6 +6925,12 @@ async def _process_queue(state: dict) -> None:
                 # auto_export 앞이라야 그 정확한 항목이 references.bib에 쌓인다.
                 item["status"], item["since"] = "bib", time.monotonic()
                 item["boost"] = await run.io_bound(_auto_bibsource, wd)
+                if _has_llm_key() and (item["boost"] or {}).get("record"):
+                    # 출판 기록의 연도가 PDF 연도와 다르면 이름(=인용 키)을 그 연도로 한 번 더 맞춘다.
+                    # 지금은 막 변환한 논문이라 키를 가리키는 노트·원고가 아직 없고, 저장 위치 사본도
+                    # 아래 auto_export가 처음 쓰므로 옛 이름이 남지 않는다.
+                    wd = await run.io_bound(_auto_rename, wd, state["upload_dir"])
+                    item["wd_root"] = str(wd.root)
                 # '저장 위치'가 지정돼 있으면 결과 마크다운을 거기에 쌓는다 (리네임 후 최종 이름으로)
                 await run.io_bound(library.auto_export, wd)
                 item["status"], item["done_at"] = "done", time.monotonic()

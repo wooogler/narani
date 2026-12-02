@@ -68,6 +68,15 @@ _KINDS = ("article", "inproceedings", "incollection", "book", "inbook", "phdthes
           "mastersthesis", "techreport", "misc", "unpublished", "proceedings")
 # \uc774 \uc885\ub958\ub4e4\uc740 venue\ub97c booktitle\uc5d0 \uc801\ub294\ub2e4 (@article\ub9cc journal, \ub098\uba38\uc9c0\ub294 \ubcc4\ub3c4 \ud544\ub4dc\uac00 \uc5c6\ub2e4)
 _BOOKTITLE_KINDS = ("inproceedings", "incollection", "inbook", "proceedings")
+# 단체 저자의 끝 단어 (`is_corporate`). 'AI'는 대문자만 — 'Qingyao Ai' 같은 성이 있다.
+_CORPORATE_RE = re.compile(
+    r"(?i:\b(team|consortium|collaboration|community|group|labs?|laboratory|inc\.?|corp\.?|"
+    r"corporation|ltd\.?|llc|foundation|institute|association|committee|council|project|"
+    r"organi[sz]ation|initiative|society|alliance|contributors|developers))$|"
+    r"\bAI$")
+# 사람이 확인해야 할 항목에 다는 필드. BibTeX·biber는 모르는 필드를 조용히 무시하므로 참고문헌에
+# 찍히지 않고, .bib을 열면 보인다. `note`는 쓰지 않는다 — 대부분의 스타일이 본문에 찍는다.
+REVIEW_FIELD = "x-review"
 
 
 def cite_key(stem: str) -> str:
@@ -122,18 +131,27 @@ def _escape(text: str) -> str:
     return _UNQUOTE_RE.sub("'", "".join(out)).strip()
 
 
+def is_corporate(name: str) -> bool:
+    """단체 저자인지 ('Qwen Team', 'Gemini Team', 'The SciPy Community', 'Meta AI').
+
+    사람 이름으로 접으면 'Team, Qwen'이 되어 참고문헌에 'Q. Team'으로 찍힌다. 끝 단어로만
+    판단한다 — 'Kevin Group'처럼 성이 그 단어인 사람은 드물고, 틀려도 이름이 통째로 남을 뿐이다.
+    """
+    return bool(_CORPORATE_RE.search(" ".join(str(name or "").split())))
+
+
 def _author(name: str) -> str:
     """'Ashish Vaswani' → 'Vaswani, Ashish' (BibTeX 관례).
 
-    한 단어 이름(한국어 이름 '김영희', 기관명 등)은 중괄호로 감싼다 — BibTeX에 "이건 성·이름으로
-    쪼개지 않는 한 덩어리"라고 알리는 표준 방법이다. 안 감싸면 '김영희'가 이름(first)으로 취급돼
-    저자 목록이 'ㄱ.'처럼 이니셜만 남는 스타일이 있다.
+    한 단어 이름(한국어 이름 '김영희', 기관명 등)과 단체 저자('Qwen Team')는 중괄호로 감싼다 —
+    BibTeX에 "이건 성·이름으로 쪼개지 않는 한 덩어리"라고 알리는 표준 방법이다. 안 감싸면
+    '김영희'가 이름(first)으로 취급돼 저자 목록이 'ㄱ.'처럼 이니셜만 남는 스타일이 있다.
     """
     parts = str(name or "").split()
     if not parts:
         return ""
-    if len(parts) == 1:
-        return "{" + _escape(parts[0]) + "}"
+    if len(parts) == 1 or is_corporate(name):
+        return "{" + _escape(" ".join(parts)) + "}"
     return f"{_escape(parts[-1])}, {_escape(' '.join(parts[:-1]))}"
 
 
@@ -193,6 +211,9 @@ def fields_from_meta(meta: dict, key: str) -> dict:
     doi = str(meta.get("doi") or "").strip()
     if doi:
         entry["doi"] = doi.replace("https://doi.org/", "")
+    review = [str(r).strip() for r in (meta.get("review") or []) if str(r).strip()]
+    if review:
+        entry[REVIEW_FIELD] = _escape("; ".join(dict.fromkeys(review)))
     return entry
 
 
@@ -254,12 +275,76 @@ def entry_for(wd) -> tuple[str, str] | None:  # noqa: ANN001 — WorkDir
         return None
     key = cite_key(wd.root.stem)
     record = bibsource.load(wd)
-    if record:  # 출판사가 이름을 이니셜로 등록해 둔 경우 PDF의 온전한 표기를 쓴다
-        record = bibsource.prefer_fuller_authors(record, meta.get("authors"))
-    entry = fields_from_meta(record or meta, key)
+    if record:  # 저자를 PDF와 맞춰 본다 — 단체 저자·이니셜·지어낸 하이픈·첫 저자 (§reconcile_authors)
+        record = bibsource.reconcile_authors(bibsource.settle_preprint(record),
+                                             meta.get("authors"))
+    source = record or meta
+    if bibsource.report_candidate(source):  # 드문 경우에만 소속·머리말·PDF 1페이지를 읽는다
+        source = bibsource.guess_report(source, affiliations=_affiliations(wd),
+                                        front_text=_front(wd))
+    year_note = _key_year_note(wd.root.stem, source.get("year"))
+    if year_note:
+        source = {**source, "review": [*(source.get("review") or []), year_note]}
+    entry = fields_from_meta(source, key)
     text = render(entry)
     ok, _why = verify(text, entry)
     return (key, text) if ok else None
+
+
+_KEY_YEAR_RE = re.compile(r"^((?:19|20)\d\d)(?=[_\-.]|$)")
+
+
+def _key_year_note(stem: str, year) -> str:  # noqa: ANN001
+    """인용 키 앞의 연도가 항목 연도와 다르면 그렇다고 적은 검토 문구 (같거나 알 수 없으면 "").
+
+    키는 폴더 이름이고 폴더 이름은 PDF에서 읽은 연도로 정해진다. 출판 기록이 다른 연도를 주면
+    (실측: `2025_Qwen25TechnicalReport_Team`인데 arXiv 2412.15115는 2024년) `\\cite` 키와 참고문헌
+    연도가 어긋난다. 키를 여기서 몰래 바꾸지는 않는다 — 노트의 `[[…]]`·원고의 `\\cite`가 키를
+    가리키고 있으니, 이름 바꾸기는 사용자가 홈 미리보기의 '폴더 이름 바꾸기'로 한다.
+    """
+    m = _KEY_YEAR_RE.match(str(stem or ""))
+    if not m or not year or str(year) == m.group(1):
+        return ""
+    return (f"citation key year {m.group(1)} differs from entry year {year}; "
+            f"rename the paper so its key starts with {year}")
+
+
+def _affiliations(wd) -> list[str]:  # noqa: ANN001 — WorkDir
+    """추출 단계가 저장한 저자 소속 문구들 (`extract/authors.json`). 없으면 빈 목록."""
+    import json
+
+    try:
+        data = json.loads(wd.authors_json.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    out: list[str] = []
+    for a in data if isinstance(data, list) else []:
+        if isinstance(a, dict):
+            out.extend(str(x) for x in (a.get("affiliations") or []) if str(x).strip())
+    return out
+
+
+def _front(wd, limit: int = 3000) -> str:  # noqa: ANN001 — WorkDir
+    """머리말(제목~첫 절 제목 앞) + 걷어낸 저작권 문구 + PDF 1페이지 — 보고서 추정(§guess_report)용.
+
+    본문까지 보면 서론이 인용한 남의 보고서('Tech. Rep.')를 이 문서의 표기로 잘못 읽는다.
+    PDF 1페이지를 넣는 이유: arXiv 도장·ACM 저작권 문구는 추출 때 걷혀 마크다운에 없다.
+    `report_candidate`를 통과한 드문 논문에서만 불린다(PDF를 여는 비용).
+    """
+    from narani import paper_meta
+
+    parts = [paper_meta._pdf_head(wd, limit=20_000)]
+    try:
+        head = wd.raw_md.read_text(encoding="utf-8")[:limit]
+        heads = [m.start() for m in re.finditer(r"(?m)^#", head)]
+        parts.append(head[:heads[1]] if len(heads) > 1 else head)
+    except OSError:
+        pass
+    try:
+        parts.append(wd.frontmatter_txt.read_text(encoding="utf-8")[:1000])
+    except OSError:
+        pass
+    return "\n".join(parts)
 
 
 def _block_span(text: str, key: str) -> tuple[int, int] | None:
