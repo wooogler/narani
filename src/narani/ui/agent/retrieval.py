@@ -20,6 +20,7 @@ from collections import Counter, OrderedDict
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from narani import pdfmarks
 from narani.ui import annotations
 from narani.workdir import WorkDir
 
@@ -219,7 +220,8 @@ def tokenize(text: str) -> list[str]:
     '설문조사'와 '설문'이 '설문' 바이그램으로 겹쳐 검색이 걸린다. 띄어 쓰지 않는 일본어·중국어도 같다
     (번역 언어가 그쪽일 때 — '問卷調査'와 '調査'가 '調査'로 겹친다).
     """
-    t = _SYM_RE.sub(" ", _TEX_RE.sub(" ", text.lower()))
+    # PDF 색 표시 태그는 찾기 말이 아니다(span·pdfc·blue…) — 에이전트에게 보이는 글에는 남겨 둔다(어디가 수정됐는지)
+    t = _SYM_RE.sub(" ", _TEX_RE.sub(" ", pdfmarks.strip(text).lower()))
     toks: list[str] = []
     for m in _WORD_RE.finditer(t):
         w = m.group(0).strip(".-")

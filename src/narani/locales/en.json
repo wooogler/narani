@@ -1679,5 +1679,21 @@
  "홈 목록에서 그 논문을 찾지 못했습니다.": "Couldn't find that paper in the Home list.",
  "홈에서 보기": "Show in Home",
  "{name}에서 빼기": "Remove from {name}",
- "컬렉션에 넣기…": "Add to collection…"
+ "컬렉션에 넣기…": "Add to collection…",
+ "색 표시": "Color marks",
+ "색 표시 목록": "Color mark list",
+ "이전 색 표시": "Previous color mark",
+ "다음 색 표시": "Next color mark",
+ "색 표시 보이기": "Show color marks",
+ "색 표시 숨기기": "Hide color marks",
+ "파랑": "Blue",
+ "빨강": "Red",
+ "노랑": "Yellow",
+ "보라": "Purple",
+ "주황": "Orange",
+ "회색": "Gray",
+ "글자색": "text color",
+ "형광펜": "highlighter",
+ "배경": "background",
+ "녹색": "Green"
 }

@@ -203,6 +203,8 @@ def css(scope: str = "") -> str:
         f".pdfc-off {p}.pdfc {{ color: inherit; background: none; box-shadow: none;"
         " text-decoration: none; outline: none; }",
     ]
+    rules += [f".pdfc-hide-{h} {p}.pdfc-{h} {{ color: inherit; background: none; box-shadow: none;"
+              " text-decoration: none; outline: none; }" for h in _PALETTE]  # 뷰어에서 거른 색
     light = [f"{p}.pdfc-{h} {{ --pdfc-t: {t}; --pdfc-b: {b}; }}" for h, (t, b, _, _) in _PALETTE.items()]
     dark = [f"  {p}.pdfc-{h} {{ --pdfc-t: {t}; --pdfc-b: {b}; }}" for h, (_, _, t, b) in _PALETTE.items()]
     return ("\n".join(rules + light) + "\n@media (prefers-color-scheme: dark) {\n" + "\n".join(dark) + "\n}\n")

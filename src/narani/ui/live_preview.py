@@ -320,7 +320,7 @@ _JS = r"""
         out.push(CM.Decoration.line({class: cls}).range(l.from)); p = l.to + 1; }
     }
     v.visibleRanges.forEach(function(vr){
-      var sup = null;
+      var sup = null, pdfc = null;
       tree.iterate({from: vr.from, to: vr.to, enter: function(n){
         var name = n.name, ln = st.doc.lineAt(n.from), show = act.has(ln.number);
         var h = /^ATXHeading(\d)$/.exec(name);
@@ -347,6 +347,14 @@ _JS = r"""
             var tag = st.sliceDoc(n.from, n.to);
             if (/^<sup\b/i.test(tag)) sup = n.to;
             else if (/^<\/sup>/i.test(tag) && sup !== null){ mark('md4lp-sup', sup, n.from); sup = null; }
+            // PDF 색 표시(§narani.pdfmarks) — 태그는 숨기고 안의 글에 뷰어와 같은 클래스·종류를 입힌다
+            var pm = /^<span class="pdfc (pdfc-[a-z]+)" data-k="(text|hl|bg)"/.exec(tag);
+            if (pm) pdfc = {from: n.to, cls: 'pdfc ' + pm[1], k: pm[2]};
+            else if (/^<\/span>/i.test(tag) && pdfc){
+              if (n.from > pdfc.from) out.push(CM.Decoration.mark({class: pdfc.cls,
+                attributes: {'data-k': pdfc.k}}).range(pdfc.from, n.from));
+              pdfc = null;
+            }
             hide(n.from, n.to); break;
           case 'Image':
             var m = /^!\[([^\]]*)\]\(\s*<?([^)\s>]+)>?/.exec(st.sliceDoc(n.from, n.to));

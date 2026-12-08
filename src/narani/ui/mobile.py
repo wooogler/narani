@@ -22,6 +22,7 @@ import io
 import re
 from pathlib import Path
 
+from narani import pdfmarks
 from narani.i18n import t
 from narani.ui import mdrender
 from narani.workdir import WorkDir, paper_title
@@ -390,6 +391,8 @@ main { overflow-x: clip; }
 .sh-acts a, .sh-acts button { border: 1px solid var(--line); background: var(--card); color: var(--fg);
   border-radius: 9px; padding: 7px 12px; font: inherit; font-size: .85em; text-decoration: none; }
 """
+_CSS += pdfmarks.css()  # PDF 색 표시(수정본의 파란 글자·형광펜) — 데스크톱 뷰어와 같은 팔레트
+
 
 # 읽기 화면의 공통 동작 — 보기 모드·글자 크기·아래 시트·문장 짝·인용/각주. 목록↔논문 전환은 폰 리더
 # (§phone.web)가 붙인다: `cur`(연 논문 article)를 채우고 `showLib(push)`·`openPaper(id, push, target)`·`DATA`를

@@ -17,12 +17,12 @@ from html import escape
 from pathlib import Path
 
 from narani.i18n import N_, t
-from narani import config, formula_fix, i18n, langs, library, projects
+from narani import config, formula_fix, i18n, langs, library, pdfmarks, projects
 from narani import notes as notes_io
 from narani.ir import Flavor, GlossaryEntry
 from narani.ui import (
     agent_panel, annotations, desktop, figrefs, figure_crop, figure_ko, find_bar, formula_pop, jobs,
-    jump_back, listen, live_preview, md_keys, menu_bar, split_view, mdrender, pdf_zoom, reanchor,
+    jump_back, listen, live_preview, md_keys, menu_bar, split_view, mdrender, pdf_marks_ui, pdf_zoom, reanchor,
     scroll_memory, sentpair, spa, sticky_head, tabstore, term_examples, translate_job, update_banner, wordcount_view,
 )
 from narani.ui.controller import UIController
@@ -3224,6 +3224,7 @@ def build(ctrl: UIController, state: dict | None = None) -> None:
     ui.on("md4-img-save", save_zoomed)
     ui.on("md4-img-copy", copy_zoomed)
     spa.add_css(_ANNO_CSS)
+    spa.add_css(pdfmarks.css())  # PDF 색 표시(수정본의 파란 글자·형광펜) — 그리드·프리뷰·편집기 같은 팔레트
     spa.add_css(term_examples.CSS)  # 용어집 시트의 '이 용어가 쓰인 문장'
     spa.add_body_html(f"<script>{anno_items_js(annotations.load(ctrl.wd), tok)}</script>")
     spa.add_body_html(i18n.html(_ANNO_HTML))  # 드래그 → 하이라이트 · 메모 + 문장 짝 호버
@@ -3446,6 +3447,15 @@ def build(ctrl: UIController, state: dict | None = None) -> None:
     ui.on("md4-fx-apply", on_formula_apply)
     spa.add_body_html(f"<script>{agent_panel.init_js(tok)}</script>")  # 에이전트 창(셸에 붙음)에 지금 논문을 알린다
     spa.add_body_html(f"<script>{jump_back.init_js(tok)}</script>")  # 읽던 자리는 이 논문의 것 — 바뀌면 비운다
+    # PDF 색 표시의 숨기기·거르기는 논문마다 (§ui/pdf_marks_ui.py)
+    spa.add_body_html(f"<script>{pdf_marks_ui.init_js(tok, pdf_marks_ui.load_state(ctrl.wd))}</script>")
+
+    def on_pdfc_state(e) -> None:  # noqa: ANN001 — GenericEventArguments
+        args = e.args or {}
+        if isinstance(args, dict) and args.get("token") == tok:
+            pdf_marks_ui.save_state(ctrl.wd, args.get("state"))
+
+    ui.on("md4-pdfc-state", on_pdfc_state)
     spa.add_body_html(f"<script>{split_view.init_js(tok)}</script>")  # 두 뷰어도 논문마다 (창 안 기억)
     spa.add_body_html(f"<script>{listen.init_js(tok)}</script>")  # 듣기도 논문마다 — 바뀌면 닫는다
     _listen_audio_hooks(ctrl, tok, _title)
@@ -4385,6 +4395,7 @@ def build(ctrl: UIController, state: dict | None = None) -> None:
             else:
                 text_area(solo=True)
         ui.run_javascript("window.__mdAnnoApply && window.__mdAnnoApply()")  # 하이라이트 다시 얹기
+        ui.run_javascript(pdf_marks_ui.refresh_js(250))  # PDF 색 표시 — 다시 세고 알약·눈금 맞추기
         ui.run_javascript(sticky_head.refresh_js())  # 지금 섹션 띠 — 복원된 자리에서도 스크롤 전에 맞춘다
         # 번역 언어 — 그림 글자를 그릴 수 없는 언어(이어 쓰는 문자)면 확대 뷰어의 '그림 속 글자 번역' 단추를 숨긴다
         from narani import figure_translate
@@ -4541,12 +4552,18 @@ def build(ctrl: UIController, state: dict | None = None) -> None:
                 b.tooltip(t("편집기 오른쪽 칸 — 켜면 원본 PDF, 끄면 렌더된 미리보기"))
 
         show_pdf = (edit_side() == "pdf" if edit_state["on"] else viewer_state["pdf"]) and has_pdf
+        # PDF 색 표시(수정본의 파란 글자 등)가 있는 논문 — 읽기 모드 본문에서만 알약 (§ui/pdf_marks_ui.py)
+        has_marks = (not edit_state["on"] and any(shown_panels(has_ko, has_pdf)[:2])
+                     and bool(pdfmarks.count(ctrl.en_markdown() or "") or pdfmarks.count(ctrl.ko_markdown() or "")))
         with ui.row().classes("items-center gap-2 w-full no-wrap md4-canvasbar"):
             chip(t("원문"), "en")
             chip(t("번역"), "ko", has_ko)
             chip("PDF", "pdf", has_pdf)
             ui.separator().props("vertical").classes("h-6")
             edit_toggle()
+            if has_marks:
+                ui.html(pdf_marks_ui.pill_html(), tag="span")
+                ui.run_javascript(pdf_marks_ui.refresh_js(200))
             if show_pdf:  # PDF 켜졌을 때만 — 텍스트 스크롤에 PDF 페이지 따라오기
                 ui.button(icon="sync" if viewer_state["sync"] else "sync_disabled",
                           on_click=lambda: _vtoggle("sync")).props(
@@ -7141,6 +7158,7 @@ def run(wd: WorkDir | None = None, upload_dir: Path | None = None,
             if desktop.active() else None)
         # 읽던 자리 알약·위아래 두 뷰어도 하위 화면보다 먼저 — 첫 화면이 부르는 setPaper가 닿게
         jump_back.install()  # '읽던 자리로' 알약 — 본문을 옮기는 모든 길이 함께 쓴다
+        pdf_marks_ui.install()  # PDF 색 표시 알약·차림표·스크롤 눈금 (색 표시가 있는 논문에서만 보인다)
         sticky_head.install()  # 내려 읽을 때 지금 섹션 제목(경로) 띠 — 그리드마다 위에 붙는다
         split_view.install()  # 같은 논문을 위아래 두 뷰어로 (알약의 '같이 보기'·툴바 단추)
         listen.install()  # 듣기 — 본문 아래 재생 막대 (웹 리더와 같은 읽을 목록·말하기 엔진)
