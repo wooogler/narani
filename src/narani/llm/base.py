@@ -36,7 +36,11 @@ PRICING: dict[str, tuple[float, float]] = {
     "gemini-3.1-flash-lite": (0.25, 1.5),
     "gemini-3.5-flash-lite": (0.3, 2.5),
     "gemini-3.6-flash": (1.5, 7.5),
+    "gemini-3.8-flash": (1.5, 7.5),      # 3.6·3.8 flash는 2026-12-31까지 $0.75/$3.75 — 그동안은 과대 추정
     "gemini-3.1-pro-preview": (2.0, 12.0),
+    "gemini-4-hydrogen": (1.5, 7.5),
+    "gemini-4-neon": (3.0, 15.0),
+    "gemini-4-carbon": (4.0, 20.0),      # 2026-12-01부터 (그 전엔 $2 입력)
 }
 
 

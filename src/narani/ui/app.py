@@ -62,10 +62,18 @@ def _model_options(provider: str) -> dict:
     from narani.llm.base import PRICING
 
     opts: dict[str, str] = {}
-    for i, mid in enumerate(config.MODEL_TIERS.get(provider, ())):
+    tiers = config.MODEL_TIERS.get(provider, ())
+    for i, mid in enumerate(tiers):
         pr = PRICING.get(mid)
         price = t(" · ${inp:g}/${out:g} (100만 토큰)", inp=pr[0], out=pr[1]) if pr else ""
-        opts[mid] = f"{t(_TIER_LABEL[i])} — {mid}{price}"
+        # 모델 수가 제공사마다 달라(gemini 4개) 맨 위·맨 아래만 저렴/비쌈, 나머지는 중간
+        tier = _TIER_LABEL[0] if i == 0 else _TIER_LABEL[2] if i == len(tiers) - 1 else _TIER_LABEL[1]
+        opts[mid] = f"{t(tier)} — {mid}{price}"
+    # 지금 쓰는 모델이 목록에서 빠졌어도(세대가 바뀜) 고른 값은 보이게 — 없으면 선택 칸이 깨진다
+    cur = config.resolve_model(provider)
+    if cur and cur not in opts:
+        pr = PRICING.get(cur)
+        opts = {cur: cur + (t(" · ${inp:g}/${out:g} (100만 토큰)", inp=pr[0], out=pr[1]) if pr else ""), **opts}
     return opts
 
 

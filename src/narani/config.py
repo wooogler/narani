@@ -22,10 +22,12 @@ PROVIDERS = ("openai", "anthropic", "gemini")
 # openai는 GPT-6 세대(luna < sol < astra). 5.6 세대도 --model로는 계속 고를 수 있다.
 # 각 사의 최신 세대만 싣는다. gemini 최저가 티어는 3.1-flash-lite($0.25/$1.5)가 더 싸지만
 # 최신인 3.5-flash-lite를 쓴다 — 구형도 --model로는 계속 고를 수 있다(PRICING에 단가 유지).
+# gemini는 2026-12 기준 Gemini 4 세대(hydrogen < neon < carbon)를 싣는다 — 4 세대엔 lite가 없어 맨 아래는
+# 3.5-flash-lite 그대로. 3.6·3.8-flash와 3.1-pro-preview는 목록에서만 빠지고 계속 쓸 수 있다.
 MODEL_TIERS = {
     "openai": ("gpt-6-luna", "gpt-6-sol", "gpt-6-astra"),
     "anthropic": ("claude-haiku-4-5", "claude-sonnet-5", "claude-opus-5"),
-    "gemini": ("gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.1-pro-preview"),
+    "gemini": ("gemini-3.5-flash-lite", "gemini-4-hydrogen", "gemini-4-neon", "gemini-4-carbon"),
 }
 # 내장 기본값 (사용자 선호: openai / gpt-6-luna). 각 제공사의 가장 저렴한 tier를 기본으로.
 DEFAULT_PROVIDER = "openai"
