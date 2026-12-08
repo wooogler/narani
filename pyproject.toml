@@ -44,8 +44,10 @@ dependencies = [
 # mdit-py-plugins: 변환 탭 프리뷰의 $...$ 수식(dollarmath). markdown-it-py만 끌고 오는데
 # 그건 이미 필수 의존성이라 새로 받는 것이 사실상 없다.
 # 에이전트 창이 UI 안에 있으므로 ui는 agent를 함께 끌어온다.
+# nicegui <4: 4.0부터 DOM id가 c<id>→ng-<id> 등 바뀐 것이 많다 — 설치 앱(uv tool install, lock 무시)이 2026-12-08 4.1을 받아
+# 메모 편집기가 얹히지 않았다. 4로 올릴 때는 dev .venv·lock부터 올려 시험한 뒤에.
 ui = [
-    "nicegui>=3.14", "watchfiles>=0.21", "latex2mathml>=3.77", "mdit-py-plugins>=0.4",
+    "nicegui>=3.14,<4", "watchfiles>=0.21", "latex2mathml>=3.77", "mdit-py-plugins>=0.4",
     "narani[agent]",
 ]
 # 참고문헌 enrichment

@@ -6179,7 +6179,7 @@ def build(ctrl: UIController, state: dict | None = None) -> None:
             q["box"].clear()
             with q["box"]:
                 ed = ui.element("div").classes("md4-notes-ed w-full")
-            q["el_id"] = f"c{ed.id}"
+            q["el_id"] = ed.html_id  # NiceGUI 3은 c<id>, 4는 ng-<id> — 손으로 짓지 말 것
             notes_state["ids"][q["el_id"]] = q["tab"]
             text, st = notes_io.read_stamped(ctrl.wd, q["tab"])
             notes_state["mem"][q["el_id"]] = {"raw": text, "saved": None, "stamp": st}

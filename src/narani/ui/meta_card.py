@@ -377,7 +377,7 @@ def open_member_menu(menu, anchor, coll: dict, pids: Callable[[], list[str]],  #
             ui.label(t("아직 컬렉션이 없습니다")).classes("text-xs text-gray-400 q-px-md q-py-xs")
         ui.separator()
         ui.menu_item(t("새 컬렉션 만들기…"), on_click=on_new).props("dense")
-    menu.props(f'target="#c{anchor.id}"')
+    menu.props(f'target="#{anchor.html_id}"')  # NiceGUI 4부터 DOM id가 ng-<id>
     menu.open()
 
 

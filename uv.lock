@@ -2004,7 +2004,7 @@ requires-dist = [
     { name = "markdown-it-py", specifier = ">=3.0" },
     { name = "mdit-py-plugins", marker = "extra == 'ui'", specifier = ">=0.4" },
     { name = "narani", extras = ["agent"], marker = "extra == 'ui'" },
-    { name = "nicegui", marker = "extra == 'ui'", specifier = ">=3.14" },
+    { name = "nicegui", marker = "extra == 'ui'", specifier = ">=3.14,<4" },
     { name = "openai", specifier = ">=3.26" },
     { name = "opencv-python", specifier = ">=4.6,<5" },
     { name = "opencv-python-headless", specifier = ">=4.6,<5" },
