@@ -4,14 +4,26 @@
 pinned_at)이고, 탭은 '지금 오가며 읽는 논문들'이다. 둘을 한 개념으로 묶어 두면 탭을 하나 닫으려고
 고정을 풀어야 하고, 잠깐 열어 본 논문은 다른 논문으로 넘어가는 순간 탭에서 사라진다.
 
-저장 위치: `~/.config/narani/open_tabs.json` — 앱을 다시 띄워도 열어 둔 탭이 그대로 있다.
+저장 위치(본 창): `~/.config/narani/open_tabs.json` — 앱을 다시 띄워도 본 창에 열어 둔 탭이 그대로 있다.
 
 **한 논문 = 탭 하나.** 같은 논문(작업 폴더 이름이 같은 것 — 시험용 복사본·옮긴 폴더 포함)을 다른
 경로로 또 열면 새 탭을 만들지 않고 그 자리의 탭을 새 경로로 바꾼다. 같은 이름의 탭이 여럿이면
 메모·하이라이트가 어느 쪽에 쓰였는지 알 수 없게 되기 때문이다(실제로 시험 서버가 연 복사본 탭에
 메모가 저장돼 원본에서 사라진 것처럼 보인 일이 있었다). 이미 겹쳐 저장된 목록은 읽을 때 하나로
 줄인다 — 작업 폴더 안의 것을 남기고, 둘 다 밖이면 나중에 연 것을 남긴다.
-창이 여러 개여도 탭 목록은 하나를 같이 쓴다(한 사람의 '열어 둔 논문들'이므로).
+
+**탭 목록은 창마다 따로 — 브라우저 창처럼.** 처음 뜬 앱 창(본 창)의 목록만 위 파일에 저장돼 다음에
+켤 때 돌아온다. 그 창에서 띄운 창(논문 ⧉·탭 오른쪽 클릭 '새 창으로 열기'·홈 '새 창', 브라우저
+모드의 새 탭)은 자기 목록을 따로 갖는다 — 논문 창은 그 논문 하나로, 홈 창은 빈 목록으로 시작하고,
+이 목록은 서버 메모리에만 있어 앱을 끄면 사라진다(다시 켜면 본 창 탭만 돌아온다). 예전에는 모든 창이
+한 목록을 같이 써서, 둘째 창에 첫 창의 탭이 다 보이고 한쪽에서 탭을 닫으면 다른 쪽에서도 사라졌다.
+
+창을 가르는 열쇠는 창 id(`win`, §ui/winid.py)다. 띄운 창의 주소에 실려 문서를 통째로 다시 불러와도
+(잠자기 뒤 다시 연결·화면 언어 바꾸기·⌘R) 같은 목록을 찾는다. `win=None`이 본 창이다. 서버가
+모르는 id(서버를 다시 켠 뒤 살아남은 브라우저 탭)는 빈 목록에서 다시 시작할 뿐 본 창 목록으로
+돌아가지 않는다. 띄운 창의 목록은 창이 닫혀도 서버가 끝날 때까지 남겨 둔다 — 다시 불러오기도 연결이
+끊겼다 붙는 것이라 '창이 닫혔다'와 가릴 수 없고, 목록은 경로 몇 줄이라 남겨도 짐이 안 된다.
+'한 논문 = 탭 하나'는 목록마다 지킨다. 폴더 이름이 바뀌면(`rename_tab`) 모든 창의 목록이 따라간다.
 
 ```json
 {"tabs": ["/Users/me/narani/attention/attention.md4", "..."]}
@@ -21,11 +33,17 @@ pinned_at)이고, 탭은 '지금 오가며 읽는 논문들'이다. 둘을 한 �
 from __future__ import annotations
 
 import json
+import threading
 from pathlib import Path
 
 from narani.config import CONFIG_DIR
 
 TABS_PATH = CONFIG_DIR / "open_tabs.json"
+
+# 띄운 창들의 탭 목록 — {창 id: [경로]}. 디스크에 남기지 않는다(위 설명). 폴더 이름 정리는 작업 스레드에서
+# 올 수 있어 잠근다.
+_WINDOWS: dict[str, list[str]] = {}
+_LOCK = threading.Lock()
 
 
 def _key(root: Path | str) -> str:
@@ -82,24 +100,46 @@ def _write(tabs: list[str]) -> None:
     TABS_PATH.write_text(json.dumps({"tabs": tabs}, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
-def load() -> list[Path]:
-    """열린 탭 — 연 순서대로. 지워졌거나 옮겨진 논문은 조용히 뺀다."""
-    raw = _read()
+def _get(win: str | None) -> list[str]:
+    """이 창의 목록 — 본 창(None)은 파일, 띄운 창은 메모리(모르는 id면 빈 목록)."""
+    if win is None:
+        return _read()
+    with _LOCK:
+        return list(_WINDOWS.get(win, ()))
+
+
+def _put(win: str | None, tabs: list[str]) -> None:
+    if win is None:
+        _write(tabs)
+        return
+    with _LOCK:
+        _WINDOWS[win] = list(tabs)
+
+
+def reset_windows() -> None:
+    """띄운 창 목록을 모두 잊는다 — 테스트용(서버 수명 동안 쌓이는 전역 상태)."""
+    with _LOCK:
+        _WINDOWS.clear()
+
+
+def load(win: str | None = None) -> list[Path]:
+    """이 창의 열린 탭 — 연 순서대로. 지워졌거나 옮겨진 논문은 조용히 뺀다."""
+    raw = _get(win)
     tabs = _dedupe([t for t in raw if _valid(t)])
     if tabs != raw:
-        _write(tabs)
+        _put(win, tabs)
     return [Path(t) for t in tabs]
 
 
-def is_open(root: Path | str) -> bool:
-    return _key(root) in _read()
+def is_open(root: Path | str, win: str | None = None) -> bool:
+    return _key(root) in _get(win)
 
 
-def open_tab(root: Path | str) -> None:
-    """논문을 탭으로 연다 — 이미 열려 있으면 자리를 그대로 둔다(탭이 튀지 않게). 같은 논문이 다른
+def open_tab(root: Path | str, win: str | None = None) -> None:
+    """이 창에 논문을 탭으로 연다 — 이미 열려 있으면 자리를 그대로 둔다(탭이 튀지 않게). 같은 논문이 다른
     경로로 열려 있으면 새 탭 대신 그 자리를 이 경로로 바꾼다(한 논문 = 탭 하나)."""
     k = _key(root)
-    tabs = _read()
+    tabs = _get(win)
     if k in tabs:
         return
     pid = paper_id(k)
@@ -107,33 +147,35 @@ def open_tab(root: Path | str) -> None:
     if same:
         tabs[same[0]] = k
         tabs = [t for i, t in enumerate(tabs) if i == same[0] or paper_id(t) != pid]
-        _write(tabs)
+        _put(win, tabs)
         return
-    _write([*tabs, k])
+    _put(win, [*tabs, k])
 
 
-def close_tab(root: Path | str) -> Path | None:
-    """탭을 닫는다. 반환: 닫은 탭 다음으로 보여 줄 탭(오른쪽 이웃, 없으면 왼쪽) — 없으면 None."""
+def close_tab(root: Path | str, win: str | None = None) -> Path | None:
+    """이 창의 탭을 닫는다. 반환: 닫은 탭 다음으로 보여 줄 탭(오른쪽 이웃, 없으면 왼쪽) — 없으면 None."""
     k = _key(root)
-    tabs = [t for t in _read() if _valid(t) or t == k]
+    tabs = [t for t in _get(win) if _valid(t) or t == k]
     if k not in tabs:
         return None
     i = tabs.index(k)
     tabs.remove(k)
-    _write(tabs)
+    _put(win, tabs)
     if not tabs:
         return None
     return Path(tabs[min(i, len(tabs) - 1)])
 
 
 def rename_tab(old: Path | str, new: Path | str) -> None:
-    """논문 폴더가 옮겨졌을 때(이름 정리) 탭이 따라가게 한다 — 자리는 그대로."""
+    """논문 폴더가 옮겨졌을 때(이름 정리) 탭이 따라가게 한다 — 본 창·띄운 창 모든 목록에서, 자리는 그대로."""
     ko, kn = _key(old), _key(new)
-    tabs = _read()
-    if ko not in tabs:
-        return
-    tabs = [kn if t == ko else t for t in tabs]
-    _write(list(dict.fromkeys(tabs)))
+    with _LOCK:
+        wins: list[str | None] = [None, *_WINDOWS]
+    for win in wins:
+        tabs = _get(win)
+        if ko not in tabs:
+            continue
+        _put(win, list(dict.fromkeys(kn if t == ko else t for t in tabs)))
 
 
 # 여러 탭 한꺼번에 닫기 — 탭 줄의 정리 단추·탭 오른쪽 클릭·⌥⌘W(다른 탭 모두 닫기).
@@ -156,10 +198,10 @@ def close_set(tabs: list[str], anchor: str | None, mode: str) -> list[str]:
     return tabs[tabs.index(anchor) + 1:]
 
 
-def close_tabs(roots: list[Path | str]) -> None:
-    """탭 여럿을 한 번에 닫는다 — 읽고 쓰기 한 번(N번 고쳐 쓰며 깜빡이지 않게). 목록에 없는 것은 무시."""
+def close_tabs(roots: list[Path | str], win: str | None = None) -> None:
+    """이 창의 탭 여럿을 한 번에 닫는다 — 읽고 쓰기 한 번(N번 고쳐 쓰며 깜빡이지 않게). 목록에 없는 것은 무시."""
     ks = {_key(r) for r in roots}
-    tabs = _read()
+    tabs = _get(win)
     keep = [t for t in tabs if t not in ks]
     if keep != tabs:
-        _write(keep)
+        _put(win, keep)
