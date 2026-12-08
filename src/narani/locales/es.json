@@ -185,6 +185,7 @@
  "변환 · {name}": "Convirtiendo · {name}",
  "{label} 완료": "{label} completado",
  "‘{name}’ {label} 실패: {error}": "Error en {label} de ‘{name}’: {error}",
+ "새 창으로 열기": "Abrir en una ventana nueva",
  "새 창으로 열기 — 두 논문을 나란히 볼 때": "Abrir en una ventana nueva — para ver dos artículos en paralelo",
  "방금 전": "Ahora mismo",
  "{n}분 전": "Hace {n} min",

@@ -267,6 +267,7 @@
  "변환 · {name}": "Converting · {name}",
  "{label} 완료": "{label} done",
  "‘{name}’ {label} 실패: {error}": "‘{name}’ {label} failed: {error}",
+ "새 창으로 열기": "Open in New Window",
  "새 창으로 열기 — 두 논문을 나란히 볼 때": "Open in new window — to view two papers side by side",
  "방금 전": "just now",
  "{n}분 전": "{n} min ago",

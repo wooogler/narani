@@ -2810,6 +2810,15 @@ def tab_bar(state: dict, here: Path | None, here_title: str | Callable[[], str] 
                 x.tooltip(t("도는 작업은 탭을 닫아도 계속됩니다"))
             with ui.context_menu().props("auto-close").classes("md4-tabmenu"):  # 오른쪽 클릭 — 이 탭을 기준으로
                 k = str(root)
+                # 다른 창으로 — 앱 창이면 형제 웹뷰(⧉ 단추와 같은 길), 브라우저면 클릭 그 자리에서 window.open
+                # (서버를 왕복하면 사용자 제스처가 끊겨 팝업 차단에 걸린다)
+                if desktop.active():
+                    ui.menu_item(t("새 창으로 열기"),
+                                 on_click=lambda _, r=root, tt=title: _spawn_window(r, state, tt))
+                else:
+                    ui.menu_item(t("새 창으로 열기")).on(
+                        "click", js_handler=f"() => window.open({json.dumps(_review_url(root))}, '_blank')")
+                ui.separator()
                 ui.menu_item(t("닫기"), on_click=lambda _, r=root, a=active: close_tab(r, a))
                 ui.menu_item(t("다른 탭 모두 닫기"), on_click=lambda _, k=k: close_many(k, "others")) \
                     .props("disable" if n < 2 else "")
