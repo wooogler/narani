@@ -61,7 +61,12 @@ def head_html(wid: str | None) -> str:
   }
   ['pushState', 'replaceState'].forEach(function(m){
     var orig = history[m];
-    history[m] = function(s, t, u){ return orig.call(history, s, t, keep(u)); };
+    history[m] = function(s, t, u){
+      var v = keep(u);
+      // NiceGUI는 '이미 그 주소면 쌓지 않는다'를 win 없는 주소로 견주므로 늘 달라 보인다 — 여기서 대신 거른다
+      if (m === 'pushState' && v === location.pathname + location.search + location.hash) return;
+      return orig.call(history, s, t, v);
+    };
   });
   history.replaceState(history.state, '', location.href);   // win=new → 지은 id
 })();
