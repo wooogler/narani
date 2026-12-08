@@ -20,7 +20,7 @@ from narani.extract.text_clean import (
     repair_mojibake_from_pdf,
     sniff_text_coverage,
 )
-from narani.extract import emphasis, inline_math, tounicode
+from narani.extract import color_marks, emphasis, inline_math, tounicode
 from narani.workdir import WorkDir
 
 # 추출 결과를 바꾸는 개선을 넣을 때마다 올린다 — 기존 논문을 다시 변환하면 추출부터 새로 한다.
@@ -33,7 +33,8 @@ from narani.workdir import WorkDir
 # 8: 표로 잡힌 참고문헌 목록([n] 열 + 내어쓴 본문)을 PDF 기준선으로 항목마다 되살림
 # 9: 셀 상자가 다른 행의 줄을 덮어 엉킨 표 행 구간을 PDF 줄 기준선으로 다시 지음
 # 10: 캡션만 있고 표로 잡히지 않은 괘선 표를 PDF 격자로 다시 지음 · 표 캡션 옆 열 머리 헤더를 지우지 않음
-EXTRACT_VERSION = 10
+# 11: PDF 색 표시(글자색·형광펜 주석·글자 뒤 채움)를 본문에 <span class="pdfc …">로 되살림
+EXTRACT_VERSION = 11
 
 BACKENDS = ("docling",)
 DEFAULT_BACKEND = "docling"
@@ -103,6 +104,8 @@ def extract(
         # 본문 굵게·기울임 — Docling이 버리는 글꼴 정보를 PDF에서 읽어 **…** / *…* 로.
         # 인라인 수식 뒤에 해야 $…$ 안을 건드리지 않는다.
         raw, emph = emphasis.restore(raw, pdf)
+        # 색 표시(수정본의 파란 글자·형광펜·글자 뒤 채움) — 강조 다음에: 강조는 태그가 낀 줄·낱말을 건너뛴다
+        raw, colors = color_marks.restore(raw, pdf)
     wd.raw_md.write_text(clean_extracted(raw), encoding="utf-8")
 
     final = wd.raw_md.read_text(encoding="utf-8")
@@ -115,6 +118,7 @@ def extract(
         "glyphs_restored": glyphs,  # ToUnicode를 글리프 이름으로 고친 코드 수
         "inline_math": inline,  # PDF 좌표로 되살린 인라인 수식 수
         "emphasis": emph,  # PDF 글꼴로 되살린 굵게·기울임 구간 수
+        "color_marks": colors,  # PDF 색으로 되살린 표시 구간 수 (글자색·형광펜·채움)
         "source": str(source.resolve()),
         "python": sys.version.split()[0],
         "ok": True,

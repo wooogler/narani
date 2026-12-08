@@ -1679,5 +1679,21 @@
  "홈 목록에서 그 논문을 찾지 못했습니다.": "No se encontró ese artículo en la lista de Inicio.",
  "홈에서 보기": "Mostrar en Inicio",
  "{name}에서 빼기": "Quitar de {name}",
- "컬렉션에 넣기…": "Añadir a colección…"
+ "컬렉션에 넣기…": "Añadir a colección…",
+ "색 표시": "Marcas de color",
+ "색 표시 목록": "Lista de marcas de color",
+ "이전 색 표시": "Marca de color anterior",
+ "다음 색 표시": "Marca de color siguiente",
+ "색 표시 보이기": "Mostrar marcas de color",
+ "색 표시 숨기기": "Ocultar marcas de color",
+ "파랑": "Azul",
+ "빨강": "Rojo",
+ "노랑": "Amarillo",
+ "보라": "Morado",
+ "주황": "Naranja",
+ "회색": "Gris",
+ "글자색": "color de texto",
+ "형광펜": "resaltador",
+ "배경": "fondo",
+ "녹색": "Verde"
 }

@@ -16,6 +16,8 @@ from __future__ import annotations
 
 import re
 
+from narani import pdfmarks
+
 TARGETS = ("universal", "notion", "obsidian")
 
 # 본문 인용 링크: [label](#ref-N) → label (내부 앵커 제거, 라벨 유지).
@@ -126,6 +128,7 @@ def to_export_target(md: str, target: str, ref_urls: dict[str, str] | None = Non
     (Notion은 in-page 앵커 링크를 지원하지 않으므로, 논문에 바로 접근되게 DOI로).
     """
     md = _ensure_block_spacing(md)  # 블록 사이 빈 줄 보장 (Notion 등에서 헤더·캡션 인식되게)
+    md = pdfmarks.for_export(md, target)  # PDF 색 표시 — 그 뷰어엔 우리 CSS가 없다(§narani.pdfmarks)
     if target == "notion":
         return _apply_outside_fences(md, lambda line: _notion_line(line, ref_urls))
     if target == "obsidian":

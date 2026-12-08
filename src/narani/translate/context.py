@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import re
 
+from narani import pdfmarks
 from narani.ir import Manifest
 from narani.regions import region_for_ids, section_ids_by_text
 from narani.workdir import WorkDir
@@ -43,7 +44,8 @@ def title_abstract(wd: WorkDir, manifest: Manifest) -> tuple[str, str]:
 
     초록이 없으면 첫 본문 섹션 요약 대신 첫 몇 문단을 컨텍스트로 쓴다(LLM 호출 없이).
     """
-    lines = wd.en_md.read_text(encoding="utf-8").splitlines()
+    # 색 표시는 걷는다 — 시스템 프롬프트의 참고 글이라 표지가 끼면 모델이 따라 쓴다(줄 수는 같다)
+    lines = pdfmarks.strip(wd.en_md.read_text(encoding="utf-8")).splitlines()
     section_map = json.loads(wd.sections_map.read_text(encoding="utf-8")).get("sections", [])
 
     abstract = ""
@@ -66,7 +68,7 @@ def extract_glossary_source(wd: WorkDir, manifest: Manifest) -> str:
     Abstract만으로는 본문에서 처음 정의되는 용어가 빠지므로 정보 밀도 높은 초록·서론은 통째로,
     나머지 섹션은 제목으로 주제 키워드만 준다(가볍게). 본문 깊은 용어는 '선택 섹션에서 용어 추가'로.
     """
-    lines = wd.en_md.read_text(encoding="utf-8").splitlines()
+    lines = pdfmarks.strip(wd.en_md.read_text(encoding="utf-8")).splitlines()  # 색 표시는 걷는다
     section_map = json.loads(wd.sections_map.read_text(encoding="utf-8")).get("sections", [])
     ordered = sorted(section_map, key=lambda e: e["out_line"])
     if not ordered:  # 섹션 정보 없으면 앞부분으로 폴백

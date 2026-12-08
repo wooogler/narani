@@ -43,7 +43,7 @@ from narani.phone import pages
 from narani.phone import service as phone_service
 from narani.ui import (
     agent_panel, batch_translate_dialog, collection_glossary_dialog, desktop, find_bar, jobs, jump_back, menu_bar,
-    listen, scroll_memory, settings_dialog, setup_wizard, spa, split_view, translate_job, update_banner,
+    listen, pdf_marks_ui, scroll_memory, settings_dialog, setup_wizard, spa, split_view, translate_job, update_banner,
 )
 from narani.libsync import service as library_sync
 from narani.ui import audio_dialog, library_sync_ui, meta_card
@@ -554,6 +554,7 @@ def build_home(state: dict) -> None:
     spa.add_body_html(_COLGRIP_HTML)
     spa.add_body_html(f"<script>{agent_panel.init_js(None)}</script>")  # 에이전트 창: 지금 연 논문 없음
     spa.add_body_html(f"<script>{jump_back.init_js(None)}</script>")  # 논문의 읽던 자리는 홈에서 비운다
+    spa.add_body_html(f"<script>{pdf_marks_ui.init_js(None)}</script>")  # 색 표시 숨기기는 논문의 것 — 홈에선 푼다
     spa.add_body_html(f"<script>{split_view.init_js(None)}</script>")  # 두 뷰어도 홈에서는 닫는다
     spa.add_body_html(f"<script>{listen.init_js(None)}</script>")  # 듣기도 홈에서는 닫는다
     # 논문 화면에서 띄운 툴팁(본문 밖 오버레이라 화면을 갈아 끼워도 남는다)은 홈에서 닫는다
