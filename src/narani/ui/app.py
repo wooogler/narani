@@ -23,7 +23,7 @@ from narani.ir import Flavor, GlossaryEntry
 from narani.ui import (
     agent_panel, annotations, desktop, figrefs, figure_crop, figure_ko, find_bar, formula_pop, jobs,
     jump_back, listen, live_preview, md_keys, menu_bar, split_view, mdrender, pdf_marks_ui, pdf_zoom, reanchor,
-    scroll_memory, sentpair, spa, sticky_head, tabstore, term_examples, translate_job, update_banner, wordcount_view,
+    scroll_memory, sentpair, spa, sticky_head, tabstore, term_examples, translate_job, update_banner, winid, wordcount_view,
 )
 from narani.ui.controller import UIController
 from narani.workdir import WorkDir, left_panel, paper_title, set_left_panel, set_project
@@ -2695,7 +2695,9 @@ async def _spawn_window(root: Path, state: dict, title: str) -> None:
     같은 논문을 두 창에서 고치면 하이라이트·메모는 나중에 저장한 쪽이 앞을 덮으므로 이미 떠 있으면
     띄우지 않는다.
     """
-    await _spawn_path(_review_url(root), state, title, dup_note=t("이 논문은 이미 다른 창에 떠 있습니다."))
+    # win=new — 띄운 창은 이 논문 하나로 시작하는 자기 탭 목록을 갖는다(§ui/tabstore.py)
+    await _spawn_path(winid.new_window_url(_review_url(root)), state, title,
+                      dup_note=t("이 논문은 이미 다른 창에 떠 있습니다."))
 
 
 async def _spawn_path(path: str, state: dict, title: str, *, dup_note: str) -> None:
@@ -2753,10 +2755,11 @@ def tab_bar(state: dict, here: Path | None, here_title: str | Callable[[], str] 
     from nicegui import ui
 
     here_key = str(Path(here).resolve()) if here is not None else None
+    win = winid.current()  # 탭 목록은 창마다 따로 — 본 창이면 None (§ui/tabstore.py)
 
     def shown_tabs() -> list[str]:
-        tabs = [str(p) for p in tabstore.load()]
-        if here_key is not None and here_key not in tabs:  # 다른 창이 막 닫은 탭 등 — 보는 논문은 늘 보인다
+        tabs = [str(p) for p in tabstore.load(win)]
+        if here_key is not None and here_key not in tabs:  # 목록이 비었거나 막 고쳐진 사이 등 — 보는 논문은 늘 보인다
             tabs.append(here_key)
         return tabs
 
@@ -2817,7 +2820,8 @@ def tab_bar(state: dict, here: Path | None, here_title: str | Callable[[], str] 
                                  on_click=lambda _, r=root, tt=title: _spawn_window(r, state, tt))
                 else:
                     ui.menu_item(t("새 창으로 열기")).on(
-                        "click", js_handler=f"() => window.open({json.dumps(_review_url(root))}, '_blank')")
+                        "click", js_handler="() => window.open("
+                                            f"{json.dumps(winid.new_window_url(_review_url(root)))}, '_blank')")
                 ui.separator()
                 ui.menu_item(t("닫기"), on_click=lambda _, r=root, a=active: close_tab(r, a))
                 ui.menu_item(t("다른 탭 모두 닫기"), on_click=lambda _, k=k: close_many(k, "others")) \
@@ -2833,7 +2837,7 @@ def tab_bar(state: dict, here: Path | None, here_title: str | Callable[[], str] 
             tab.on("click", lambda _, r=root: ui.navigate.to(_review_url(r)))
 
     def close_tab(root: Path, active: bool) -> None:
-        nxt = tabstore.close_tab(root)
+        nxt = tabstore.close_tab(root, win)
         if not active:
             bar.refresh()
             return
@@ -2861,7 +2865,7 @@ def tab_bar(state: dict, here: Path | None, here_title: str | Callable[[], str] 
         gone = tabstore.close_set(shown_tabs(), anchor, mode)
         if not gone:
             return
-        tabstore.close_tabs(gone)
+        tabstore.close_tabs(gone, win)
         if here_key is not None and here_key in gone:
             ui.navigate.to(_review_url(Path(anchor)) if anchor and anchor not in gone else "/home")
             return
@@ -2875,7 +2879,7 @@ def tab_bar(state: dict, here: Path | None, here_title: str | Callable[[], str] 
 
         ws = state.get("upload_dir")
         rows = recent_workdirs(Path(ws), limit=1000) if ws else []
-        open_keys = {str(p) for p in tabstore.load()}
+        open_keys = {str(p) for p in tabstore.load(win)}
         q = {"text": ""}
 
         def matches() -> list[dict]:
@@ -2889,7 +2893,7 @@ def tab_bar(state: dict, here: Path | None, here_title: str | Callable[[], str] 
 
         def pick(root: Path) -> None:
             dlg.close()
-            tabstore.open_tab(root)
+            tabstore.open_tab(root, win)
             ui.navigate.to(_review_url(root))
 
         with ui.dialog() as dlg, ui.card().classes("gap-2 q-pa-md").style("width:620px;max-width:94vw"):
@@ -3014,7 +3018,7 @@ def new_window_button(root: Path, state: dict, title: str = "", *,
             .props("flat dense round " + ("text-color=white" if dark else "color=grey")
                    + (" size=sm" if small else "")).tooltip(tip)
         return
-    link = ui.link(target=_review_url(root), new_tab=True) \
+    link = ui.link(target=winid.new_window_url(_review_url(root)), new_tab=True) \
         .classes("md4-newwin" + (" dark" if dark else ""))
     with link:
         ui.icon("open_in_new", size="17px" if small else "20px")
@@ -7228,7 +7232,7 @@ def run(wd: WorkDir | None = None, upload_dir: Path | None = None,
         state["current_wd"] = wdir  # 이미지 서빙이 이 워크디렉토리를 가리키도록
         _register_wd(wdir)  # 토큰 등록 (이 논문 자산 URL 해석용)
         _mark_opened(wdir)  # 미열람 표시 해제 (한 번이라도 열면 '새 항목' 아님)
-        tabstore.open_tab(wdir.root)  # 연 논문은 ×를 누를 때까지 헤더 탭에 남는다
+        tabstore.open_tab(wdir.root, winid.current())  # 연 논문은 ×를 누를 때까지 이 창의 헤더 탭에 남는다
         build(UIController(wdir), state)
 
     # 셸 — 문서는 하나만 띄우고 헤더는 그대로 둔 채 본문만 갈아 끼운다(탭 전환 깜빡임 제거, §ui/spa.py).
@@ -7242,7 +7246,12 @@ def run(wd: WorkDir | None = None, upload_dir: Path | None = None,
 
         req = getattr(ui.context.client, "request", None)
         setup_wizard.preselect_language(req.headers.get("accept-language") if req is not None else None)
-        ui.add_head_html(spa.HEAD_HTML + _PREPAINT_HTML + i18n.head_html())  # 화면 언어 카탈로그(md4T)
+        # 어느 창인가 — 띄운 창은 주소의 win으로 자기 탭 목록을 찾는다(§ui/winid.py). 화면보다 먼저 정해야
+        # 첫 화면(뷰어)이 여는 탭이 제 목록에 들어간다
+        wid = winid.resolve(req.query_params.get(winid.PARAM) if req is not None else None)
+        winid.attach(ui.context.client, wid)
+        ui.add_head_html(spa.HEAD_HTML + _PREPAINT_HTML + i18n.head_html()  # 화면 언어 카탈로그(md4T)
+                         + winid.head_html(wid))
         spa.make_header()
         # 에이전트 창 — 셸에 붙어 화면을 갈아 끼워도 대화가 남는다. 하위 화면보다 **먼저** 넣어야
         # 첫 화면(뷰어·홈)이 부르는 setPaper가 이미 떠 있는 창에 닿는다.

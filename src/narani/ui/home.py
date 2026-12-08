@@ -2649,9 +2649,12 @@ def build_home(state: dict) -> None:
             ui.notify(t("Finder에서 보여 줄 논문을 먼저 고르세요."), type="info")
 
     async def menu_new_window() -> None:
+        from narani.ui import winid
         from narani.ui.app import _spawn_path
 
-        await _spawn_path("/home", state, "Narani", dup_note=t("홈은 이미 다른 창에 떠 있습니다."))
+        # win=new — 새 홈 창은 빈 탭 목록으로 시작한다(§ui/tabstore.py)
+        await _spawn_path(winid.new_window_url("/home"), state, "Narani",
+                          dup_note=t("홈은 이미 다른 창에 떠 있습니다."))
 
     menu_bar.register(export=menu_export, reveal=menu_reveal, new_window=menu_new_window)
 

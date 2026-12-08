@@ -482,7 +482,7 @@ def test_popout_event_and_path_match_js_and_app():
     assert "'session=' + encodeURIComponent(sid)" in ph and "'paper=' + encodeURIComponent(paper)" in ph
     # 앱 창 모드 — app.py가 형제 웹뷰를 띄우는 함수를 넘긴다(새 창 단추와 같은 _spawn_path)
     assert "agent_panel.install(state, popout=" in _APP_SRC and "if desktop.active() else None" in _APP_SRC
-    assert "await _spawn_path(_review_url(root), state, title" in _APP_SRC
+    assert "await _spawn_path(winid.new_window_url(_review_url(root)), state, title" in _APP_SRC  # 새 창은 자기 탭 목록
 
 
 def test_popout_hands_over_and_closes_this_drawer():

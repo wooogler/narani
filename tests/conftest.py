@@ -82,15 +82,17 @@ def _reset_bibsource_cooldown():
 
 @pytest.fixture(autouse=True)
 def _clean_tabs_and_jobs():
-    """열린 탭(open_tabs.json)·백그라운드 작업 레지스트리는 전역이라 테스트마다 비운다."""
+    """열린 탭(open_tabs.json·띄운 창 목록)·백그라운드 작업 레지스트리는 전역이라 테스트마다 비운다."""
     from narani.ui import jobs, tabstore
 
     if tabstore.TABS_PATH.exists():
         tabstore.TABS_PATH.unlink()
+    tabstore.reset_windows()
     jobs.reset()
     yield
     if tabstore.TABS_PATH.exists():
         tabstore.TABS_PATH.unlink()
+    tabstore.reset_windows()
     jobs.reset()
 
 
