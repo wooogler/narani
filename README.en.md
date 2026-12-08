@@ -164,9 +164,9 @@ The middle of a paper's screen is the **canvas**. The **Source / Translation / P
 
 ### Reading against the PDF
 
-- Turn on the **PDF** column and the original PDF appears on the right. As you read, **the page containing your reading position moves to the top of the PDF column**; if that page is already fully visible, the PDF stays put. Turn following off with the ↻ toolbar button.
+- Turn on the **PDF** column and the original PDF appears on the right. As you read, **the page containing your reading position moves to the top of the PDF column**; if that page is already fully visible, the PDF stays put. Turn following off under **View options** (☰) → **PDF follows scrolling** in the toolbar.
 - Use the **zoom bar [− 100% +]** above the PDF. Trackpad pinch and ⌘/Ctrl+wheel also work, and ⌘/Ctrl+0 goes back to 100%.
-- Turn off Source and leave PDF on to read the PDF large. **Original PDF** on the right of the toolbar opens it in your default PDF app.
+- Turn off Source and leave PDF on to read the PDF large. **Export ▾ → Open in PDF viewer** on the right of the toolbar opens it in your default PDF app.
 
 ### Highlights and notes
 
@@ -175,6 +175,7 @@ The middle of a paper's screen is the **canvas**. The **Source / Translation / P
 - **Double-click a sentence** to color it **in the same color on both the source and the translation**, with a note field open.
 - **Drag over text** to color just that span. Pick a color (yellow, green, blue, pink, purple) from the bar that appears, or click **Add note**.
 - Click a highlight again to change its color, edit its note or delete it. Notes save automatically.
+- The **marks pill** in the toolbar (color dots · count · ‹ ›) counts your highlights (square dots) and the color marks carried over from the PDF (round dots) in reading order. Step through them with ‹ › or Alt+↑/↓, or click a tick beside the scrollbar. Click the pill to filter by color (filtered highlights only drop out of navigation and ticks; they stay visible in the text).
 
 ![Highlights & notes drawer](docs/images/en/highlights.png)
 
@@ -198,7 +199,7 @@ Switching tabs and coming back also restores the panel you had open and your scr
 
 ![The same paper in two panes — the introduction on top, section 4.1 below](docs/images/en/split.png)
 
-The **horizontal split button** (≡) in the toolbar splits the same paper into **top and bottom panes** — read the introduction while keeping the method or a figure open below.
+**View options** (☰) → **Split Viewer (Top / Bottom)** in the toolbar splits the same paper into **top and bottom panes** — read the introduction while keeping the method or a figure open below.
 
 - While split, jumps from the table of contents or citations open in the **bottom pane** and the top pane keeps your place.
 - If you jumped without splitting, click **⇅ Side by side** on the pill: the bottom pane shows where you jumped and the top pane returns to where you were reading.

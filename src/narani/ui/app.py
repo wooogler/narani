@@ -3055,7 +3055,7 @@ def build(ctrl: UIController, state: dict | None = None) -> None:
         await open_source_pdf(ctrl)
 
     def review_tools() -> None:
-        # 원본 PDF 열기는 툴바 '내보내기' 옆에 있다 — 탭 줄 끝에 두면 탭 수에 따라 자리가 옮겨 다니고,
+        # 원본 PDF 열기는 툴바 '내보내기' ▾ 안에 있다 — 탭 줄 끝에 두면 탭 수에 따라 자리가 옮겨 다니고,
         # 툴바의 'PDF'(앱 안 PDF 칸) 토글과 같은 이름의 단추가 둘이 되어 헷갈렸다.
         new_window_button(ctrl.wd.root, state, _title, dark=True, small=True)
 
@@ -4477,7 +4477,7 @@ def build(ctrl: UIController, state: dict | None = None) -> None:
             ui.run_javascript(_EDITOR_GOTO_JS % (editor.id, at[0], at[1]))
         if side == "preview":  # 에디터 ↔ 프리뷰 양방향 스크롤 싱크
             ui.timer(0.35, lambda e=editor: ui.run_javascript(_md_sync_js(e.id, ".conv-md")), once=True)
-        elif viewer_state["sync"]:  # 에디터 스크롤 → PDF 쪽 따라오기 (툴바 싱크 단추로 끈다)
+        elif viewer_state["sync"]:  # 에디터 스크롤 → PDF 쪽 따라오기 (툴바 보기 설정의 'PDF 따라오기'로 끈다)
             pages = edit_pdf_pages()
             if any(p is not None for p in pages):
                 ui.run_javascript(_ed_pdf_sync_js(editor.id, pages))
@@ -7239,7 +7239,7 @@ def run(wd: WorkDir | None = None, upload_dir: Path | None = None,
         jump_back.install()  # '읽던 자리로' 알약 — 본문을 옮기는 모든 길이 함께 쓴다
         pdf_marks_ui.install()  # PDF 색 표시 알약·차림표·스크롤 눈금 (색 표시가 있는 논문에서만 보인다)
         sticky_head.install()  # 내려 읽을 때 지금 섹션 제목(경로) 띠 — 그리드마다 위에 붙는다
-        split_view.install()  # 같은 논문을 위아래 두 뷰어로 (알약의 '같이 보기'·툴바 단추)
+        split_view.install()  # 같은 논문을 위아래 두 뷰어로 (알약의 '같이 보기'·툴바 보기 설정)
         listen.install()  # 듣기 — 본문 아래 재생 막대 (웹 리더와 같은 읽을 목록·말하기 엔진)
         menu_bar.install_page(state)  # macOS 메뉴 막대의 페이지 쪽 — 디스패처와 이벤트 하나 (화면마다가 아니라 셸에 한 번)
         libsearch_ui.install(state)  # 서재 검색 창(⌘K·홈 돋보기·메뉴) — 홈·논문 탭 어디서나
