@@ -176,6 +176,8 @@ _PREVIEW_CSS = """
 .conv-viewtoggle .q-btn + .q-btn { border-left: 1px solid rgba(0,0,0,.10); }
 @media (prefers-color-scheme: dark) {
   .conv-viewtoggle { border-color: rgba(255,255,255,.18); }
+  .md4-viewseg { border-color: rgba(255,255,255,.18); }
+  .md4-viewseg > .q-btn + .q-btn { border-left-color: rgba(255,255,255,.12); }
   .conv-viewtoggle .q-btn + .q-btn { border-left-color: rgba(255,255,255,.14); }
 }
 /* 각주 위첨자 링크 — 본문 인용과 같은 톤(작고 파랗게), 밑줄 없음, 호버 시 툴팁 */
@@ -524,6 +526,7 @@ _ANNO_HTML = """
   if (window.__mdAnnoInit) return; window.__mdAnnoInit = true;
   var ORDER = ['yellow', 'green', 'blue', 'pink', 'purple'];
   var SWATCH = {yellow:'#ffe08a', green:'#b5e7b8', blue:'#a9d8f5', pink:'#f9bcd4', purple:'#d8c6f5'};
+  window.__mdAnnoSwatch = SWATCH;     // 도구 막대 '표시' 알약(§ui/pdf_marks_ui.py)이 같은 색으로 점을 그린다
   var CTX = 40;                       // 재탐색용 앞뒤 문맥 길이 (서버 상한 60 안쪽)
   var items = Array.isArray(window.__mdAnno) ? window.__mdAnno : [];
   var lost = {};                      // 위치를 못 찾은 항목 id (지우지는 않고 목록에만 남긴다)
@@ -616,6 +619,7 @@ _ANNO_HTML = """
       var mk = document.createElement('mark');
       mk.className = 'md-anno' + (noted ? ' md-anno-note' : '');
       mk.setAttribute('data-ids', seg.cov.map(function(a){ return a.id; }).join(' '));
+      mk.setAttribute('data-c', top.color || 'yellow');   // 보이는(맨 위) 색 — 알약은 id로 항목 색을 다시 찾는다
       mk.style.background = SWATCH[top.color] || SWATCH.yellow;
       return mk;
     });
@@ -627,7 +631,7 @@ _ANNO_HTML = """
     setPair(null); hoverRow = null;
     for (i = 0; i < sc.length; i++) unwrap(sc[i]);
     twinScopes().forEach(unwrap);
-    if (!sc.length){ renderPanel(); return; }   // 텍스트 패널이 안 보임(PDF만) — 목록만 유지
+    if (!sc.length){ renderPanel(); marksPill(); return; }   // 텍스트 패널이 안 보임(PDF만) — 목록만 유지
     var placed = [], has = {}, repaired = false;   // placed: [{item, anchor, sc, s, e}]
     var later = [], wide = wideNext; wideNext = false;
     for (i = 0; i < sc.length; i++) has[sc[i].getAttribute('data-side')] = 1;
@@ -729,8 +733,12 @@ _ANNO_HTML = """
       if (tw) paint(tw, hits);
     }
     renderPanel();
+    marksPill();
     if (repaired){ repairedSince = true; save(); }
   }
+  // 하이라이트를 더하거나 지우거나 색을 바꾸면 여기로 다시 칠한다 → 도구 막대 '표시' 알약도 다시 센다
+  // (mark를 통째로 새로 만들므로 알약이 쥐고 있던 요소는 다 낡는다)
+  function marksPill(){ if (window.__md4Pdfc) window.__md4Pdfc.refresh(); }
   function missCount(){ var n = 0; for (var id in miss) n += miss[id].length; return n; }
   // 다른 논문으로 탭을 옮기면(본문만 갈아 끼움, §ui/spa.py) 그 논문의 하이라이트로 바꾼다.
   // 미뤄 둔 저장은 **옛 논문 토큰으로** 먼저 내보낸다 — 순서가 바뀌면 메모가 엉뚱한 논문에 쓰인다.
@@ -2616,6 +2624,17 @@ body.ag-open .md4-agentbtn { background: #fff; color: #2383e2; }
 .md4-canvasbar > * { flex: 0 0 auto; }
 .md4-canvasbar > .q-space { flex: 1 1 0; }
 .md4-canvasbar .q-toggle__label, .md4-canvasbar .q-btn__content, .md4-canvasbar .q-badge { white-space: nowrap; }
+/* 원문·번역·PDF — 붙은 세그먼트 하나(각각 켜고 끄는 칩). 켜진 칸만 파랗게 */
+.md4-viewseg { display: inline-flex; border: 1px solid rgba(0,0,0,.16); border-radius: 8px; overflow: hidden; }
+.md4-viewseg > .q-btn { border-radius: 0; padding: 2px 12px; min-height: 28px; font-weight: 500; }
+.md4-viewseg > .q-btn + .q-btn { border-left: 1px solid rgba(0,0,0,.10); }
+.md4-viewseg > .q-btn.disabled { opacity: .45 !important; }
+/* 표시 알약 자리 — 알약이 숨으면 자리도 사라져 틈(gap)을 남기지 않는다 */
+.md4-canvasbar > .md4-pillslot:has(> .md4-pdfc[hidden]) { display: none; }
+/* 보기 차림표의 켜짐 ✓ — 두 뷰어는 클라이언트만 아는 상태라 body.md4-split-on(§ui/split_view.py)으로 */
+.md4-checkitem .md4-check { visibility: hidden; color: #2383e2; }
+.md4-checkitem .md4-check.on, body.md4-split-on .md4-split-item .md4-check { visibility: visible; }
+.q-tooltip { z-index: 9200; }  /* 차림표(md4-tabmenu 9100) 안 항목의 툴팁도 그 위로 */
 @media (prefers-color-scheme: dark) {
   .md4-rail { background: #1b1b1b; border-right-color: #333; }
   .md4-notes-ed, .md4-notes-ed .milkdown { background: #1d1d1d; --crepe-color-background: #1d1d1d; }
@@ -4548,66 +4567,115 @@ def build(ctrl: UIController, state: dict | None = None) -> None:
 
     @ui.refreshable
     def viewer_toolbar() -> None:
-        """캔버스 위 한 줄 — 무엇을 볼지(원문·번역·PDF), 편집, 메모·챗, 내보내기."""
+        """캔버스 위 한 줄 — 왼쪽은 읽기 도구, 오른쪽은 파일 일.
+
+        `[원문|번역|PDF]  ●■ 12 ‹ ›  🎧  보기▾        ✎ 편집   ⬇ 내보내기 ▾`
+          - 원문·번역·PDF는 붙은 세그먼트 하나(각각 켜고 끈다). 편집 중 PDF는 '오른쪽 칸 PDF ↔ 미리보기'.
+          - 표시 알약(PDF 색 표시 + 내 하이라이트, §ui/pdf_marks_ui.py) · 듣기 — 읽기 모드 본문에서만.
+          - 보기 차림표: 켜고 끄는 보기 설정(위아래 두 뷰어 · 문장 짝 툴팁 · PDF 따라오기) — 지금 쓸 수 있는 것만,
+            하나도 없으면 단추도 없다.
+          - 편집 칩, 그리고 내보내기 갈래 단추: 누르면 내보내기 대화상자, ▾에 폴더로 저장 · PDF 뷰어로 열기.
+        차림표는 모두 md4-tabmenu(z 9100) — Quasar 기본 6000은 에이전트 창(9000) 밑으로 들어간다.
+        """
         has_ko = bool(ctrl.ko_markdown())
         has_pdf = ctrl.pdf_page_count() > 0
+        editing = edit_state["on"]
 
         def chip(label: str, key: str, enabled: bool = True) -> None:
-            active = (edit_side() == "pdf" if key == "pdf" and edit_state["on"] else viewer_state[key]) and enabled
+            active = (edit_side() == "pdf" if key == "pdf" and editing else viewer_state[key]) and enabled
             b = ui.button(label, on_click=lambda k=key: _vtoggle(k)).props(
-                "dense no-caps " + ("unelevated color=primary" if active else "outline color=grey-7"))
+                "dense no-caps unelevated " + ("color=primary" if active else "flat color=grey-8")
+                + f' aria-pressed={"true" if active else "false"}')
             if not enabled:
                 b.disable()
                 b.tooltip(t("번역 없음") if key == "ko" else t("PDF 원본 없음"))
-            elif key == "pdf" and edit_state["on"]:
+            elif key == "pdf" and editing:
                 b.tooltip(t("편집기 오른쪽 칸 — 켜면 원본 PDF, 끄면 렌더된 미리보기"))
 
-        show_pdf = (edit_side() == "pdf" if edit_state["on"] else viewer_state["pdf"]) and has_pdf
-        # PDF 색 표시(수정본의 파란 글자 등)가 있는 논문 — 읽기 모드 본문에서만 알약 (§ui/pdf_marks_ui.py)
-        has_marks = (not edit_state["on"] and any(shown_panels(has_ko, has_pdf)[:2])
-                     and bool(pdfmarks.count(ctrl.en_markdown() or "") or pdfmarks.count(ctrl.ko_markdown() or "")))
+        def check_item(label: str, on: bool | None, on_click, tip: str, icon: str, cls: str = "") -> None:
+            """보기 차림표의 켜고 끄는 항목 — 켜져 있으면 왼쪽에 ✓. on=None이면 ✓를 CSS(cls)가 정한다."""
+            with ui.menu_item(on_click=on_click).classes("md4-checkitem items-center no-wrap gap-2 " + cls) \
+                    .props("dense role=menuitemcheckbox"
+                           + ("" if on is None else f' aria-checked={"true" if on else "false"}')) as it:
+                ui.icon("check", size="18px").classes("md4-check" + ("" if on is None else (" on" if on else "")))
+                ui.icon(icon, size="18px").classes("text-grey-7")
+                ui.label(label)
+            it.tooltip(tip)
+
+        text_shown = any(shown_panels(has_ko, has_pdf)[:2])
+        reading = not editing and text_shown
+        show_pdf = (edit_side() == "pdf" if editing else viewer_state["pdf"]) and has_pdf
+        can_split = reading  # 위아래 두 뷰어 — 켜고 끄는 상태는 클라이언트(§ui/split_view.py)만 안다
+        can_stip = has_ko and viewer_state["en"] != viewer_state["ko"]  # 한 언어만 볼 때 — 문장 짝 툴팁
         with ui.row().classes("items-center gap-2 w-full no-wrap md4-canvasbar"):
-            chip(t("원문"), "en")
-            chip(t("번역"), "ko", has_ko)
-            chip("PDF", "pdf", has_pdf)
-            ui.separator().props("vertical").classes("h-6")
-            edit_toggle()
-            if has_marks:
-                ui.html(pdf_marks_ui.pill_html(), tag="span")
+            with ui.element("div").classes("md4-viewseg").props('role=group aria-label="' + t("보기 패널") + '"'):
+                chip(t("원문"), "en")
+                chip(t("번역"), "ko", has_ko)
+                chip("PDF", "pdf", has_pdf)
+            if reading:
+                # 표시 알약 — PDF 색 표시와 내 하이라이트. 늘 자리만 두고 JS가 세어 없으면 숨긴다:
+                # 하이라이트는 서버를 거치지 않고 더해지므로 첫 하이라이트가 생길 때 나타날 자리가 있어야 한다.
+                ui.html(pdf_marks_ui.pill_html(), tag="span").classes("md4-pillslot")
                 ui.run_javascript(pdf_marks_ui.refresh_js(200))
-            if show_pdf:  # PDF 켜졌을 때만 — 텍스트 스크롤에 PDF 페이지 따라오기
-                ui.button(icon="sync" if viewer_state["sync"] else "sync_disabled",
-                          on_click=lambda: _vtoggle("sync")).props(
-                    "flat dense round " + ("color=primary" if viewer_state["sync"] else "color=grey-6")) \
-                    .tooltip(t("스크롤 시 PDF 페이지 따라오기 (켜짐)") if viewer_state["sync"] else t("스크롤 시 PDF 페이지 따라오기 (꺼짐)"))
-            if not edit_state["on"] and any(shown_panels(has_ko, has_pdf)[:2]):
-                # 같은 논문을 위아래 두 뷰어로 — 켜고 끄는 상태는 클라이언트(§ui/split_view.py)만 안다
-                ui.button(icon="horizontal_split", on_click=lambda: ui.run_javascript(
-                    f"window.{split_view.SPLIT_API} && window.{split_view.SPLIT_API}.toggle()")) \
-                    .props("flat dense round color=grey-7").classes("md4-split-btn") \
-                    .tooltip(t("위아래 두 뷰어 — 아래 칸에서 다른 곳을 보며 위 칸은 읽던 자리 그대로"))
-            if has_ko and viewer_state["en"] != viewer_state["ko"]:  # 한 언어만 볼 때 — 문장 짝 툴팁 (클릭)
-                ui.button(icon="translate", on_click=lambda: _vtoggle("stip")).props(
-                    "flat dense round " + ("color=primary" if viewer_state["stip"] else "color=grey-6")) \
-                    .tooltip(t("문장을 클릭하면 {side} 문장 보기 ({state})",
-                               side=t("번역") if viewer_state["en"] else t("원문"),
-                               state=t("켜짐") if viewer_state["stip"] else t("꺼짐")))
-            if not edit_state["on"] and any(shown_panels(has_ko, has_pdf)[:2]):  # 듣기 — 읽기 모드 본문에서
                 ui.button(icon="headphones", on_click=lambda: ui.run_javascript(
                     f"window.{listen.LISTEN_API} && window.{listen.LISTEN_API}.toggle()")) \
-                    .props("flat dense round color=grey-7") \
+                    .props(f'flat dense round color=grey-7 aria-label="{t("듣기")}"') \
                     .tooltip(t("듣기 — 소리 내어 읽고 읽는 문장을 칠합니다 (Alt+Space 재생·멈춤, Alt+[ ] 섹션)"))
+            if can_split or can_stip or show_pdf:
+                # 보기 차림표. 두 뷰어가 가능하면 이 단추가 md4-split-btn — 메뉴 막대의 '위아래 두 뷰어'(§menu_bar)가
+                # 이 표지로 '지금 쓸 수 있나'를 묻고, 두 뷰어가 켜져 있으면 단추가 파랗게 물든다(split_view CSS)
+                gear = ui.button(icon="tune").props(
+                    f'flat dense no-caps color=grey-7 icon-right=arrow_drop_down aria-label="{t("보기 설정")}"') \
+                    .classes("md4-viewopts" + (" md4-split-btn" if can_split else ""))
+                gear.tooltip(t("보기 설정"))
+                with gear, ui.menu().props("auto-close").classes("md4-tabmenu"):
+                    if can_split:
+                        check_item(t("위아래 두 뷰어"), None, lambda: ui.run_javascript(
+                            f"window.{split_view.SPLIT_API} && window.{split_view.SPLIT_API}.toggle()"),
+                            t("위아래 두 뷰어 — 아래 칸에서 다른 곳을 보며 위 칸은 읽던 자리 그대로"),
+                            icon="horizontal_split", cls="md4-split-item")
+                    if can_stip:
+                        check_item(t("문장 짝 툴팁"), viewer_state["stip"], lambda: _vtoggle("stip"),
+                                   t("문장을 클릭하면 {side} 문장 보기 ({state})",
+                                     side=t("번역") if viewer_state["en"] else t("원문"),
+                                     state=t("켜짐") if viewer_state["stip"] else t("꺼짐")), icon="translate")
+                    if show_pdf:  # PDF 켜졌을 때만 — 텍스트 스크롤에 PDF 페이지 따라오기
+                        check_item(t("PDF 따라오기"), viewer_state["sync"], lambda: _vtoggle("sync"),
+                                   t("스크롤 시 PDF 페이지 따라오기 (켜짐)") if viewer_state["sync"]
+                                   else t("스크롤 시 PDF 페이지 따라오기 (꺼짐)"), icon="sync")
             # 하이라이트 목록은 왼쪽 메모 패널의 '하이라이트' 쪽에 있다(예전 오른쪽 서랍과 그 여는 단추는 없앴다 —
             # 오른쪽은 에이전트 창만 쓴다). 본문 하이라이트 팝오버의 '목록'이 그 항목으로 연다.
             ui.space()
-            library_button()
-            if ctrl.source_pdf():  # 내보내기와 같은 '이 논문 파일을 바깥으로' 묶음 — 앱 안 PDF 칸은 왼쪽 토글
-                ui.button(t("원본 PDF"), icon="picture_as_pdf", on_click=open_pdf_app) \
-                    .props("flat dense no-caps color=primary") \
-                    .tooltip(t("PDF 뷰어로 열기 — 원본 PDF를 미리보기 등 기본 앱에서"))
-            # 내보내기 — 묶을 것(영어·번역·PDF·메모·bib·음성)을 체크박스로 고르는 대화상자 (§export_dialog)
+            edit_toggle()
+            export_button()
+
+    def export_button() -> None:
+        """내보내기 — 묶을 것(영어·번역·PDF·메모·bib·음성)을 체크박스로 고르는 대화상자(§export_dialog).
+        '이 논문 파일을 바깥으로' 묶음이라 ▾에 폴더로 저장(저장 위치가 정해져 있을 때)·PDF 뷰어로 열기(원본 PDF가
+        있을 때)를 둔다 — 앱 안 PDF 칸은 왼쪽 세그먼트. 둘 다 없으면 그냥 단추."""
+        lib_tip = library_tip()
+        has_src = bool(ctrl.source_pdf())
+        tip = t("영어·번역 마크다운, 원본 PDF, 메모 등을 골라 zip으로")
+        if lib_tip is None and not has_src:
             ui.button(t("내보내기"), icon="download", on_click=open_export) \
-                .props("flat dense no-caps color=primary").tooltip(t("영어·번역 마크다운, 원본 PDF, 메모 등을 골라 zip으로"))
+                .props("flat dense no-caps color=primary").tooltip(tip)
+            return
+        # QBtnDropdown은 차림표에 content-class를 넘긴다(QMenu와 달리) — 에이전트 창 위로
+        dd = ui.dropdown_button(t("내보내기"), icon="download", split=True, on_click=open_export, auto_close=True) \
+            .props('flat dense no-caps color=primary content-class=md4-tabmenu'
+                   f' toggle-aria-label="{t("내보내기 메뉴 열기")}"').classes("md4-export")
+        dd.tooltip(tip)
+        with dd:
+            if lib_tip is not None:
+                with ui.menu_item(on_click=save_to_library).classes("items-center no-wrap gap-2").props("dense") as it:
+                    ui.icon("drive_file_move", size="18px").classes("text-grey-7")
+                    ui.label(t("폴더로 저장"))
+                it.tooltip(lib_tip)
+            if has_src:
+                with ui.menu_item(on_click=open_pdf_app).classes("items-center no-wrap gap-2").props("dense") as it:
+                    ui.icon("picture_as_pdf", size="18px").classes("text-grey-7")
+                    ui.label(t("PDF 뷰어로 열기"))
+                it.tooltip(t("PDF 뷰어로 열기 — 원본 PDF를 미리보기 등 기본 앱에서"))
 
     # 번역 진행(섹션별) — 워커 스레드가 콜백으로 쓰고, UI 타이머가 폴링해 트리 아이콘을 갱신
     # failures는 지난 실행 것을 status.json에서 되살린다 — 메모리에만 두면 리뷰 화면을 다시 열었을 때
@@ -5800,17 +5868,16 @@ def build(ctrl: UIController, state: dict | None = None) -> None:
             return
         ui.notify(t("저장됨 · ") + " · ".join(str(p) for p in saved), type="positive")
 
-    def library_button() -> None:
-        """저장 위치(프로젝트 폴더 또는 공통)가 정해져 있을 때만 보이는 '폴더로 저장' 버튼."""
+    def library_tip() -> str | None:
+        """'폴더로 저장'의 툴팁(어디로 가는지) — 저장 위치(프로젝트 폴더 또는 공통)가 정해져 있지 않으면 None
+        (그때는 내보내기 ▾에 그 항목을 두지 않는다)."""
         pid = library.project_of(ctrl.wd)
         if not library.configured(pid):
-            return
+            return None
         dests = " · ".join(str(d) for d in library.dirs_for(pid).values() if d)
         # 프로젝트에 속한 논문은 '어느 묶음의 폴더로 가는지'가 먼저 궁금하다 → 이름을 앞에 붙인다.
-        tip = (t("컬렉션: {name} → {dests}", name=projects.name_of(pid), dests=dests) if pid
-               else t("저장 위치: {dests}", dests=dests))
-        ui.button(t("폴더로 저장"), icon="drive_file_move", on_click=save_to_library) \
-            .props("flat dense no-caps color=grey-8").tooltip(tip)
+        return (t("컬렉션: {name} → {dests}", name=projects.name_of(pid), dests=dests) if pid
+                else t("저장 위치: {dests}", dests=dests))
 
     # --- 레이아웃 자동 수정 (구조 패널) — 깨진 헤더·수식·문단을 처음부터 끝까지 훑어 AI로 고친다 ---
     def _after_relayout() -> None:

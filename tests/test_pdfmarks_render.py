@@ -76,17 +76,57 @@ def test_viewer_state_is_per_paper(tmp_path):
     from narani.ui import pdf_marks_ui
     from narani.workdir import WorkDir
 
+    base = {"hidden": False, "off": [], "hl_off": []}
     a, b = WorkDir(tmp_path / "a.md4"), WorkDir(tmp_path / "b.md4")
     a.root.mkdir()
     b.root.mkdir()
-    assert pdf_marks_ui.load_state(a) == {"hidden": False, "off": []}
+    assert pdf_marks_ui.load_state(a) == base
     pdf_marks_ui.save_state(a, {"hidden": True, "off": ["red", "nope", "red"]})
-    assert pdf_marks_ui.load_state(a) == {"hidden": True, "off": ["red"]}
-    assert pdf_marks_ui.load_state(b) == {"hidden": False, "off": []}
+    assert pdf_marks_ui.load_state(a) == {**base, "hidden": True, "off": ["red"]}
+    assert pdf_marks_ui.load_state(b) == base
     pdf_marks_ui.save_state(a, {"hidden": False, "off": []})  # 기본값이면 파일을 남기지 않는다
     assert not (a.root / pdf_marks_ui.STATE_FILE).exists()
     (b.root / pdf_marks_ui.STATE_FILE).write_text("{broken", encoding="utf-8")
-    assert pdf_marks_ui.load_state(b) == {"hidden": False, "off": []}
+    assert pdf_marks_ui.load_state(b) == base
+
+
+def test_highlight_filter_is_kept_apart_from_pdf_hues(tmp_path):
+    """하이라이트 색과 PDF 색은 이름이 겹친다(yellow…) — 따로 적고, hl_off가 없는 옛 파일도 그대로 읽는다."""
+    import json
+
+    from narani.ui import pdf_marks_ui
+    from narani.workdir import WorkDir
+
+    wd = WorkDir(tmp_path / "a.md4")
+    wd.root.mkdir()
+    path = wd.root / pdf_marks_ui.STATE_FILE
+    path.write_text(json.dumps({"hidden": True, "off": ["blue"]}), encoding="utf-8")  # 옛 형식
+    assert pdf_marks_ui.load_state(wd) == {"hidden": True, "off": ["blue"], "hl_off": []}
+    pdf_marks_ui.save_state(wd, {"hl_off": ["pink", "yellow", "red", "pink"]})  # red는 하이라이트 색이 아니다
+    assert pdf_marks_ui.load_state(wd) == {"hidden": False, "off": [], "hl_off": ["pink", "yellow"]}
+    assert path.exists()  # 하이라이트 거르기만 있어도 기억한다
+    pdf_marks_ui.save_state(wd, {"hl_off": []})
+    assert not path.exists()
+    assert '"hl_off": []' in pdf_marks_ui.init_js("tok")
+
+
+def test_marks_pill_counts_highlights_too():
+    """알약은 PDF 색 표시와 하이라이트(mark.md-anno, id로 묶음)를 문서 순서로 섞는다 — 주석 스크립트가
+    다시 칠할 때마다 알약을 다시 세게 부르고, 하이라이트 색을 data-c로 남긴다."""
+    from pathlib import Path
+
+    from narani.ui import pdf_marks_ui
+
+    js = pdf_marks_ui._js()
+    assert "mark.md-anno" in js and "data-ids" in js and "compareDocumentPosition" in js
+    assert "hl_off" in js and "md4T('내 하이라이트')" in js and "md4T('PDF 색 표시')" in js
+    app = (Path(pdf_marks_ui.__file__).parent / "app.py").read_text(encoding="utf-8")
+    assert "mk.setAttribute('data-c'" in app and "window.__md4Pdfc.refresh()" in app
+    assert "window.__mdAnnoSwatch = SWATCH" in app
+    # 하이라이트만 있는 논문에서도 알약이 설 자리 — 읽기 모드 본문이면 늘 그려 둔다(PDF 색 개수로 거르지 않는다)
+    bar = app[app.index("def viewer_toolbar"):app.index("def export_button")]
+    assert "pdf_marks_ui.pill_html()" in bar and "pdfmarks.count" not in bar
+    assert 'classes("md4-tabmenu")' in bar and "content-class=md4-tabmenu" in app
 
 
 def test_viewer_widget_strings_are_in_every_catalog():

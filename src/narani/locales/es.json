@@ -1692,5 +1692,14 @@
  "글자색": "color de texto",
  "형광펜": "resaltador",
  "배경": "fondo",
- "녹색": "Verde"
+ "녹색": "Verde",
+ "보기 패널": "Paneles visibles",
+ "보기 설정": "Opciones de vista",
+ "문장 짝 툴팁": "Frase emparejada al hacer clic",
+ "PDF 따라오기": "El PDF sigue el desplazamiento",
+ "내보내기 메뉴 열기": "Más opciones de exportación",
+ "PDF 뷰어로 열기": "Abrir en el visor de PDF",
+ "분홍": "Rosa",
+ "PDF 색 표시": "Marcas de color del PDF",
+ "내 하이라이트": "Mis resaltados"
 }

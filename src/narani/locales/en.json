@@ -1692,5 +1692,14 @@
  "글자색": "text color",
  "형광펜": "highlighter",
  "배경": "background",
- "녹색": "Green"
+ "녹색": "Green",
+ "보기 패널": "Panels to show",
+ "보기 설정": "View options",
+ "문장 짝 툴팁": "Sentence pair tooltip",
+ "PDF 따라오기": "PDF follows scrolling",
+ "내보내기 메뉴 열기": "More export options",
+ "PDF 뷰어로 열기": "Open in PDF viewer",
+ "분홍": "Pink",
+ "PDF 색 표시": "PDF color marks",
+ "내 하이라이트": "My highlights"
 }
