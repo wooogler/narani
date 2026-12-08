@@ -61,6 +61,10 @@ class Glyph:
     y: float  # 기준선
     gap: bool = False  # 줄 안에서 앞 글자와 사이에 공백이 있다
     style: int = 0  # 글꼴의 굵게(1)·기울임(2) 비트 — 강조 복원(emphasis)이 쓴다
+    rgb: tuple[int, int, int] | None = None  # 글자 채움색 — 색 표시 복원(color_marks)이 쓴다
+    top: float = 0.0  # 글자 상자 위끝 (색 표시가 주석 사각형·배경 채움과 맞대 본다)
+    bottom: float = 0.0
+    obj: int = 0  # 글자가 든 텍스트 객체 (색 표시가 그리는 순서를 본다 — 배경 채움이 글자 뒤인가)
 
 
 @dataclass
@@ -101,6 +105,7 @@ def _page_glyphs(textpage) -> list[Glyph]:  # noqa: ANN001
     i = 0
     m = C.FS_MATRIX()
     x, y = ctypes.c_double(), ctypes.c_double()
+    cr, cg, cb, ca = (ctypes.c_uint() for _ in range(4))
     while i < n:
         u = C.FPDFText_GetUnicode(textpage, i)
         step = 1
@@ -129,10 +134,12 @@ def _page_glyphs(textpage) -> list[Glyph]:  # noqa: ANN001
             scale = abs(m.a * m.d - m.b * m.c) ** 0.5 or 1.0
         size = float(C.FPDFText_GetFontSize(textpage, i)) * scale
         C.FPDFText_GetCharOrigin(textpage, i, x, y)
-        left, _, right, _ = textpage.get_charbox(i)
+        left, bottom, right, top = textpage.get_charbox(i)
+        rgb = (cr.value, cg.value, cb.value) if C.FPDFText_GetFillColor(textpage, i, cr, cg, cb, ca) else None
         if size > 0:
             out.append(Glyph(i, ch, names.get(key, ""), size, left, right, y.value,
-                             style=styles.get(key, 0)))
+                             style=styles.get(key, 0), rgb=rgb, top=top, bottom=bottom,
+                             obj=(ctypes.cast(obj, ctypes.c_void_p).value or 0) if obj else 0))
         i += step
     return out
 
