@@ -6,7 +6,7 @@
 
 from __future__ import annotations
 
-from narani import langs
+from narani import langs, pdfmarks
 from narani.ir import GlossaryEntry, GlossaryList
 from narani.llm.base import Provider
 from narani.translate import chunker
@@ -134,15 +134,27 @@ def translate_chunk(
     보므로 사라진 것은 못 잡는다. 그때 검증에는 "링크 수" 같은 엉뚱한 이름으로만 나타나
     재시도 메시지가 모델을 헛짚게 한다 — 그래서 여기서 직접 세어 돌려준다.
     """
-    protected, store = chunker.protect(source, protect_headings=protect_headings)
+    # PDF 색 표시(§narani.pdfmarks)는 짧은 짝 표지 `<mN>…</mN>`로 바꿔 넘기고, 돌아오면 짝이 맞는 것만
+    # 되살린다. 센티넬(⟦MD4_n⟧)이 아니라서 잃어도 '플레이스홀더 유실' 재시도·영어 통과가 되지 않는다 — 색만 빠진다.
+    short, marks = pdfmarks.shrink(source)
+    protected, store = chunker.protect(short, protect_headings=protect_headings)
     if context_tail.strip():
         ctx_head, body_head = (_CTX_HEAD, _BODY_HEAD) if lang == "ko" else (_CTX_HEAD_EN, _BODY_HEAD_EN)
-        user = ctx_head + "\n" + context_tail.strip() + "\n\n" + body_head + "\n" + protected
+        user = ctx_head + "\n" + pdfmarks.strip(context_tail).strip() + "\n\n" + body_head + "\n" + protected
     else:
         user = protected
-    out = provider.complete(system_prompt, user, max_tokens=max_tokens)
+    # 표지 규칙은 표지가 든 청크에만 덧붙인다 — 고정 프롬프트 글자(옛 캐시 키·프롬프트 캐싱)는 그대로
+    sys_prompt = system_prompt + (_MARKS_RULE_KO if lang == "ko" else _MARKS_RULE_EN) if marks else system_prompt
+    out = provider.complete(sys_prompt, user, max_tokens=max_tokens)
     missing = [k for k in store if k not in out]
-    return chunker.restore(out, store), missing
+    return pdfmarks.expand(chunker.restore(out, store), marks), missing
+
+
+_MARKS_RULE_KO = ("\n\n[색 표시] 본문의 <m1>…</m1> 같은 짝 표지는 원문 PDF에서 색으로 표시된 부분이다. "
+                  "그 부분을 옮긴 번역어를 같은 번호의 짝 표지로 감싸 그대로 남겨라(표지를 번역·삭제하거나 번호를 바꾸지 말 것).")
+_MARKS_RULE_EN = ("\n\n[Color marks] Paired tags like <m1>…</m1> in the text mark words that are colored in the "
+                  "source PDF. Wrap the words that translate the marked part in the same tag pair with the same "
+                  "number (do not translate, drop or renumber the tags).")
 
 
 _HINT_CHARS = 60  # 빠뜨린 토큰 앞뒤로 보여 줄 원문 길이
@@ -157,7 +169,7 @@ def _missing_hint(source: str, missing: list[str], protect_headings: bool, lang:
     """
     if not missing:
         return ""
-    protected, _ = chunker.protect(source, protect_headings=protect_headings)  # 결정론적 — 같은 센티넬
+    protected, _ = chunker.protect(pdfmarks.shrink(source)[0], protect_headings=protect_headings)  # 결정론적 — 같은 센티넬
     lines = []
     for key in missing:
         i = protected.find(key)

@@ -101,8 +101,8 @@ def shrink(text: str) -> tuple[str, dict[str, str]]:
 
 def expand(text: str, table: dict[str, str]) -> str:
     """`<mN>…</mN>` → 원래 표기. 한 줄 안에서 짝이 맞는 것만 되살리고, 짝을 잃은 표지·모르는 번호는 지운다."""
-    if not table and "<m" not in text and "</m" not in text:
-        return text
+    if not table:
+        return text  # 표지를 보낸 적이 없다 — 원문의 `<m1>` 같은 글자는 그대로 둔다
     out = []
     for line in text.split("\n"):
         out.append(_expand_line(line, table))
@@ -110,25 +110,31 @@ def expand(text: str, table: dict[str, str]) -> str:
 
 
 def _expand_line(line: str, table: dict[str, str]) -> str:
+    """한 줄의 표지를 되살린다 — 닫힘을 만나면 같은 번호의 가장 가까운 열림과 짝짓고, 이미 받아들인 짝과
+    겹치지 않을 때만(span은 겹치거나 포개지 않는다) 받아들인다. 나머지 표지는 지운다."""
     toks = list(_SHORT_RE.finditer(line))
     if not toks:
         return line
     keep: dict[int, str] = {}  # 표지 시작 위치 → 바꿀 글
-    stack: list[re.Match] = []
+    opens: list[re.Match] = []
+    taken: list[tuple[int, int]] = []
     used: set[str] = set()
     for m in toks:
         n = m.group(2)
-        if not m.group(1):  # 열기
-            stack.append(m)
+        if not m.group(1):
+            opens.append(m)
             continue
-        if stack and stack[-1].group(2) == n and n in table and n not in used and not stack[:-1]:
-            o = stack.pop()
-            if line[o.end():m.start()].strip():
-                keep[o.start()] = table[n]
-                keep[m.start()] = CLOSE
-                used.add(n)
-        else:
-            stack = [s for s in stack if s.group(2) != n]  # 짝이 어긋남 — 이 번호는 버린다
+        k = next((i for i in range(len(opens) - 1, -1, -1) if opens[i].group(2) == n), None)
+        if k is None:
+            continue  # 짝 없는 닫힘
+        o = opens.pop(k)
+        a, b = o.start(), m.end()
+        if (n in table and n not in used and line[o.end():m.start()].strip()
+                and not any(a < tb and ta < b for ta, tb in taken)):
+            keep[o.start()] = table[n]
+            keep[m.start()] = CLOSE
+            taken.append((a, b))
+            used.add(n)
     pieces, last = [], 0
     for m in toks:
         pieces.append(line[last:m.start()])
