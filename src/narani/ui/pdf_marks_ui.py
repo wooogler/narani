@@ -80,6 +80,7 @@ CSS = """
 .md4-pdfc .pc-n { font-variant-numeric: tabular-nums; color: #6b6862; }
 .md4-pdfc .pc-nav { padding: 0 6px; font-size: 14px; border-left: 1px solid rgba(0,0,0,.1); color: #57534e; }
 .md4-pdfc.off .pc-lbl { text-decoration: line-through; color: #8a8780; }
+.md4-pdfc.off .pc-dots { opacity: .35; }
 #md4-pdfc-menu { position: fixed; z-index: 8600; display: none; min-width: 210px; padding: 6px;
   border-radius: 10px; background: #fff; color: #222; border: 1px solid rgba(0,0,0,.12);
   box-shadow: 0 8px 24px rgba(0,0,0,.18); font-size: 13px; }
@@ -184,7 +185,7 @@ def _js() -> str:
     p.classList.toggle('off', !!st.hidden);
     p.innerHTML = '<button type="button" class="pc-lbl" aria-haspopup="menu" aria-label="' + md4T('색 표시 목록') + '">'
       + '<span class="pc-dots">' + hues.map(function(h){ return '<i class="pc-dot" style="background:' + sw(h) + '"></i>'; }).join('')
-      + '</span><span>' + md4T('색 표시') + '</span><span class="pc-n">' + pos + n + '</span></button>'
+      + '</span><span class="pc-n">' + pos + n + '</span></button>'
       + '<button type="button" class="pc-nav pc-prev" aria-label="' + md4T('이전 색 표시') + '">&#8249;</button>'
       + '<button type="button" class="pc-nav pc-next" aria-label="' + md4T('다음 색 표시') + '">&#8250;</button>';
   }

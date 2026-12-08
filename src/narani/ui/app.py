@@ -3645,11 +3645,12 @@ def build(ctrl: UIController, state: dict | None = None) -> None:
 
     @ui.refreshable
     def edit_toggle() -> None:
-        """툴바의 마크다운 편집 스위치 — 켜면 대상(원문/번역) 선택·실시간 반영 스위치가 따라 나온다."""
+        """툴바의 편집 칩 — 켜면 대상(원문/번역) 선택·실시간 반영 스위치가 따라 나온다."""
         has_ko = bool(ctrl.ko_markdown())
-        ui.switch(t("마크다운 편집"), value=edit_state["on"],
-                  on_change=lambda e: toggle_edit(e.value)).props("dense") \
-            .tooltip(t("켜면 편집기 옆에 원본 PDF(또는 미리보기)가 서고, 편집기를 스크롤하면 따라옵니다"))
+        # 원문·번역·PDF 칩과 같은 모양의 켜고 끄는 칩 — 켜면 편집 보기
+        ui.button(t("편집"), icon="edit", on_click=lambda: toggle_edit(not edit_state["on"])).props(
+            "dense no-caps " + ("unelevated color=primary" if edit_state["on"] else "outline color=grey-7")
+            + f' aria-pressed={"true" if edit_state["on"] else "false"}')
         if edit_state["on"]:
             if has_ko:
                 ui.toggle({"en": t("원문"), "ko": t("번역")}, value=edit_state["lang"],

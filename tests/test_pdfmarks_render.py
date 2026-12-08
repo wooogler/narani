@@ -97,7 +97,7 @@ def test_viewer_widget_strings_are_in_every_catalog():
 
     js = pdf_marks_ui._js()
     keys = set(re.findall(r"md4T\('([^']+)'\)", js))
-    assert {"색 표시", "다음 색 표시", "색 표시 숨기기", "녹색"} <= keys
+    assert {"색 표시 목록", "다음 색 표시", "색 표시 숨기기", "녹색"} <= keys
     for lang in ("en", "ja", "zh-Hans", "es"):
         cat = json.loads((Path(pdf_marks_ui.__file__).parents[1] / "locales" / f"{lang}.json").read_text("utf-8"))
         assert all(cat.get(k) for k in keys), lang
