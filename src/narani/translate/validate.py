@@ -21,7 +21,12 @@ import re
 _ATX = re.compile(r"^(#{1,6})\s+")
 _FENCE = re.compile(r"^\s*(```|~~~)")
 _IMAGE = re.compile(r"!\[[^\]]*\]\([^)]*\)|!?\[\[[^\]]*\]\]")
-_LINK = re.compile(r"(?<!!)\[[^\]]*\]\([^)]*\)")
+# 링크 주소에는 공백이 없다(CommonMark — `<…>`로 감싸거나 뒤에 "제목"을 붙인 것만 예외). 공백까지 받으면
+# "[27] (clarified in …)"를 옮기며 괄호 앞 공백만 빠진 `[27](…에서 명확히 함)`이 링크로 세어져
+# 링크 0→1 '링크 수' 위반이 되고, 재시도도 같아서 섹션이 영어로 남았다(gpt-6-luna, 2026-12).
+_LINK = re.compile(r"(?<!!)\[[^\]]*\]\((?:<[^>\n]*>|[^)\s]*)(?:\s+(?:\"[^\"\n]*\"|'[^'\n]*'))?\)")
+# 대괄호 뒤에 바로 여는 괄호 — 원문엔 공백이 있었는데 번역이 붙여 쓴 자리 (§respace_brackets)
+_BRACKET_PAREN = re.compile(r"(?<!!)(\[[^\]\n]*\])\(")
 _SENTINEL = re.compile(r"⟦MD4_\d+⟧")
 
 # 짝이 맞는 스팬만 — 홀로 선 `$`(통화)나 홀로 선 백틱은 스팬이 아니다.
@@ -85,6 +90,22 @@ def _stray_code(text: str) -> int:
     """스팬을 이루지 못하고 남은 백틱."""
     body = _FENCED.sub(" ", text)
     return _INLINE_CODE.sub(" ", body).count("`")
+
+
+def respace_brackets(source: str, translated: str) -> str:
+    """원문의 `[27] (…)`가 번역에서 `[27](…)`로 붙었으면 공백을 되살린다.
+
+    붙은 채로 두면 괄호 안이 한 낱말일 때(`[27](2024)`) 마크다운이 그것을 링크로 그린다. 원문에 같은 대괄호가
+    `[27] (`로만 있고 `[27](`(진짜 링크)로는 없을 때만 고친다 — 번역이 일부러 단 링크는 건드리지 않는다.
+    """
+    if "] (" not in source:
+        return translated
+
+    def fix(m: re.Match) -> str:
+        b = m.group(1)
+        return b + " (" if (b + " (") in source and (b + "(") not in source else m.group(0)
+
+    return _BRACKET_PAREN.sub(fix, translated)
 
 
 def validate(source: str, translated: str) -> list[str]:

@@ -277,3 +277,34 @@ def test_validate_does_not_pair_two_currency_sigils_as_math():
                         ("- $\\theta_j$ = threshold", "- 임계값"),
                         ("complexity $O(n \\log n)$", "복잡도는 n log n")):
         assert any("수식" in p for p in validate(src, broken)), src
+
+
+# --- 대괄호 인용 뒤 괄호: "[27] (…)" → 번역이 "[27](…)"로 붙여 써도 링크로 세지 않는다 ---
+
+def test_validate_bracket_paren_with_spaces_is_not_a_link():
+    src = "Peerception [27] (clarified in Section 2.2) and [52, 85] (see)."
+    assert validate(src, "Peerception [27](2.2절에서 명확히 함)과 [52, 85] (참조).") == []
+
+
+def test_validate_still_counts_real_links():
+    src = "See [the site](https://example.org) and [doc](<a b.md> \"T\")."
+    assert validate(src, "[사이트](https://example.org)와 [문서](<a b.md> \"T\")를 보라.") == []
+    assert validate(src, "사이트와 [문서](<a b.md> \"T\")를 보라.") == ["링크 수"]
+
+
+def test_respace_brackets_restores_dropped_space():
+    from narani.translate.validate import respace_brackets
+
+    src = "Peerception [27] (clarified) and [10](#ref-10) link."
+    out = respace_brackets(src, "Peerception [27](2024) 그리고 [10](#ref-10) 링크.")
+    assert out == "Peerception [27] (2024) 그리고 [10](#ref-10) 링크."
+    assert respace_brackets("no brackets here", "[x](y)") == "[x](y)"
+
+
+def test_translate_chunk_respaces_bracket_paren():
+    from narani.llm import FakeProvider
+
+    src = "Peerception [27] (clarified in the paper)."
+    p = FakeProvider(complete_fn=lambda system, user: "Peerception [27](명확화).")
+    out, missing = engine.translate_chunk(p, "sys", src)
+    assert out == "Peerception [27] (명확화)." and missing == []

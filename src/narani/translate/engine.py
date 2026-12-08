@@ -11,7 +11,7 @@ from narani.ir import GlossaryEntry, GlossaryList
 from narani.llm.base import Provider
 from narani.translate import chunker
 from narani.translate.style import style_instruction
-from narani.translate.validate import validate
+from narani.translate.validate import respace_brackets, validate
 
 _POLICY_NOTE = {
     "translate": "의미 번역",
@@ -147,7 +147,8 @@ def translate_chunk(
     sys_prompt = system_prompt + (_MARKS_RULE_KO if lang == "ko" else _MARKS_RULE_EN) if marks else system_prompt
     out = provider.complete(sys_prompt, user, max_tokens=max_tokens)
     missing = [k for k in store if k not in out]
-    return pdfmarks.expand(chunker.restore(out, store), marks), missing
+    restored = pdfmarks.expand(chunker.restore(out, store), marks)
+    return respace_brackets(source, restored), missing
 
 
 _MARKS_RULE_KO = ("\n\n[색 표시] 본문의 <m1>…</m1> 같은 짝 표지는 원문 PDF에서 색으로 표시된 부분이다. "
