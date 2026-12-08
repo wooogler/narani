@@ -305,7 +305,6 @@
  "번역할 섹션으로 체크한 섹션에서 새 용어를 뽑아 추가": "Extraer y añadir términos nuevos de las secciones marcadas para traducir",
  "변환할 때 **Abstract·Introduction 본문과 모든 섹션 제목**에서 핵심 용어를 자동으로 뽑아 만듭니다. 번역 전에 번역어와 처리 방식(번역 / 음역 / 원문 유지 / 첫 등장 시 병기)을 검토·수정하세요. 고친 내용은 바로 저장됩니다.\n\n컬렉션 용어집의 항목은 여기서 못 고칩니다 — 컬렉션 용어집에서 고치면 주 컬렉션이 그 컬렉션인 논문 전체에 적용됩니다.": "Durante la conversión, se extraen automáticamente términos clave del **texto del resumen y la introducción, y de todos los títulos de sección**. Antes de traducir, revise y corrija los términos traducidos y cómo se tratan (traducir / transliterar / mantener el original / mostrar el original en la primera aparición). Los cambios se guardan de inmediato.\n\nLas entradas del glosario de la colección no se pueden editar aquí — edítelas en ese glosario para aplicarlas a todos los artículos cuya colección principal sea esa.",
  "용어집 검토 ({n} + 컬렉션 {n_coll})": "Revisar glosario ({n} + colección {n_coll})",
- "용어집 검토 ({n})": "Revisar glosario ({n})",
  "번역에 쓸 용어집을 표로 검토·수정": "Revisar y editar en una tabla el glosario que se usará para traducir",
  "체크한 섹션을 아래 용어집·번역 방식으로 번역합니다": "Traduce las secciones marcadas con el glosario y los ajustes de traducción de abajo",
  "번역 모델": "Modelo de traducción",

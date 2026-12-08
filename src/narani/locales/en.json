@@ -410,7 +410,6 @@
  "번역할 섹션으로 체크한 섹션에서 새 용어를 뽑아 추가": "Extract new terms from the sections checked for translation",
  "변환할 때 **Abstract·Introduction 본문과 모든 섹션 제목**에서 핵심 용어를 자동으로 뽑아 만듭니다. 번역 전에 번역어와 처리 방식(번역 / 음역 / 원문 유지 / 첫 등장 시 병기)을 검토·수정하세요. 고친 내용은 바로 저장됩니다.\n\n컬렉션 용어집의 항목은 여기서 못 고칩니다 — 컬렉션 용어집에서 고치면 주 컬렉션이 그 컬렉션인 논문 전체에 적용됩니다.": "Key terms are extracted automatically during conversion from **the Abstract and Introduction text and all section titles**. Before translating, review the translations and how each term is handled (translate / transliterate / keep original / original on first use). Changes are saved immediately.\n\nCollection glossary entries can't be edited here — edit them in the collection glossary to apply them to every paper whose primary collection is that one.",
  "용어집 검토 ({n} + 컬렉션 {n_coll})": "Review glossary ({n} + collection {n_coll})",
- "용어집 검토 ({n})": "Review glossary ({n})",
  "번역에 쓸 용어집을 표로 검토·수정": "Review and edit the glossary used for translation",
  "체크한 섹션을 아래 용어집·번역 방식으로 번역합니다": "Translates the checked sections using the glossary and settings below",
  "번역 모델": "Translation model",

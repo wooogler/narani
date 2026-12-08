@@ -5241,14 +5241,20 @@ def build(ctrl: UIController, state: dict | None = None) -> None:
         def gloss_open_btn() -> None:
             n = sum(1 for d in gloss_entries if d["term"].strip())
             n_coll = len(coll_view["entries"])
-            label = t("용어집 검토 ({n} + 컬렉션 {n_coll})", n=n, n_coll=n_coll) if n_coll else t("용어집 검토 ({n})", n=n)
+            # 짧게 한 줄로 — 긴 글('용어집 검토 (25 + 컬렉션 5)')은 좁은 칸에서 여러 줄로 접혀 단추가 부풀고
+            # 옆 '번역 실행'까지 아이콘·글이 두 줄로 섰다. 숫자가 무엇인지는 툴팁에.
+            label = f'{t("용어집")} {n} + {n_coll}' if n_coll else f'{t("용어집")} {n}'
+            tip = t("번역에 쓸 용어집을 표로 검토·수정")
+            if n_coll:
+                tip = t("용어집 검토 ({n} + 컬렉션 {n_coll})", n=n, n_coll=n_coll) + " — " + tip
             ui.button(label, icon="menu_book", on_click=gloss_dialog.open) \
-                .props("outline no-caps color=primary").tooltip(t("번역에 쓸 용어집을 표로 검토·수정"))
+                .props("outline no-caps no-wrap color=primary").classes("shrink-0").tooltip(tip)
 
         with ui.column().classes("w-full gap-2"):
             with ui.row().classes("items-center gap-2 w-full no-wrap"):
                 translate_btn = ui.button(t("번역 실행"), icon="translate", on_click=do_translate) \
-                    .props("unelevated no-caps color=primary").tooltip(t("체크한 섹션을 아래 용어집·번역 방식으로 번역합니다"))
+                    .props("unelevated no-caps no-wrap color=primary").classes("shrink-0") \
+                    .tooltip(t("체크한 섹션을 아래 용어집·번역 방식으로 번역합니다"))
                 gloss_open_btn()
             model_pick = ui.select(ctrl.translate_model_options(), value=ctrl.translate_model(),
                                    label=t("번역 모델")).props("dense outlined options-dense").classes("w-full") \
