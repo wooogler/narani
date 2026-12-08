@@ -1635,17 +1635,6 @@ def build_home(state: dict) -> None:
                 .tooltip(t("이 컴퓨터의 판을 서재에 다시 올립니다 — 다른 컴퓨터에도 다시 나타납니다"))
             ui.button(t("여기서도 지우기…"), on_click=lambda: delete_gone(rows), color=None).props("flat no-caps")
 
-    def sync_progress() -> None:
-        """서재 동기화가 오래 걸리는 일(처음 올리기·다른 컴퓨터 논문 가져오기)을 하는 동안 — 진행 한 줄과 막대."""
-        st = library_sync.STATUS
-        if not (st["running"] and st["total"] and (st["phase"] == "import" or st["total"] >= 5)):
-            return
-        i = library_sync.info()
-        with ui.row().classes("items-center gap-2 w-full md4-hpath no-wrap q-mt-xs"):
-            ui.icon("cloud_sync", size="15px").classes("text-primary")
-            ui.label(library_sync_ui.status_line(i)).classes("truncate")
-        _bar(min(1.0, i["done"] / max(1, i["total"])))
-
     @ui.refreshable
     def head() -> None:
         s = view["scope"]
@@ -1685,7 +1674,6 @@ def build_home(state: dict) -> None:
         if view["phone"]:
             mobile_head()
         gone_note()
-        sync_progress()
         if not any(config.key_status().values()):
             ui.label(t("⚠ AI 키가 없어 참고문헌 정리·번역 기능이 꺼져 있습니다 — 눌러서 키 넣기")) \
                 .classes("md4-hwarn ai q-mt-xs").on("click", lambda: open_settings("ai"))
@@ -2535,7 +2523,7 @@ def build_home(state: dict) -> None:
         if audio_done:
             mobile_changed()
         ls = library_sync.STATUS
-        if ls["ver"] != poll_state["ls_ver"]:   # 서재 동기화가 일했다 — 구름·진행 줄, 받은 것이 있으면 목록도
+        if ls["ver"] != poll_state["ls_ver"]:   # 서재 동기화가 일했다 — 아래 구름 아이콘, 받은 것이 있으면 목록도
             poll_state["ls_ver"] = ls["ver"]
             sync_badge.refresh()
             if not ls["running"] and ls["last_ok"] != poll_state["ls_ok"]:
@@ -2550,9 +2538,6 @@ def build_home(state: dict) -> None:
                     refresh_views(rescan=True)
                 else:
                     head.refresh()
-            elif ls["running"] or poll_state["ls_run"]:
-                head.refresh()   # 진행 줄
-            poll_state["ls_run"] = ls["running"]
         q = state["queue"]
         now = time.monotonic()
         finished = False
@@ -2572,8 +2557,7 @@ def build_home(state: dict) -> None:
             queue_panel.refresh()
         poll_state["shown"] = busy
 
-    poll_state = {"shown": True, "ls_ver": library_sync.STATUS["ver"], "ls_ok": library_sync.STATUS["last_ok"],
-                  "ls_run": False}
+    poll_state = {"shown": True, "ls_ver": library_sync.STATUS["ver"], "ls_ok": library_sync.STATUS["last_ok"]}
 
     # ===== 틀 =====
     scan()
