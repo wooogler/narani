@@ -112,6 +112,33 @@ main { overflow-x: clip; }
 .sh-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .sh-acts a, .sh-acts button { border: 1px solid var(--line); background: var(--card); color: var(--fg);
   border-radius: 9px; padding: 7px 12px; font: inherit; font-size: .85em; text-decoration: none; }
+.pdfc[data-k=text] { color: var(--pdfc-t); text-decoration: underline dotted; text-decoration-color: color-mix(in srgb, var(--pdfc-t) 55%, transparent); text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.pdfc[data-k=hl], .pdfc[data-k=bg] { background: rgba(var(--pdfc-b), .16); box-shadow: inset 0 -2px 0 rgba(var(--pdfc-b), .55); border-radius: 2px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.pdfc.pdfc-cur { outline: 2px solid color-mix(in srgb, var(--pdfc-t) 60%, transparent); outline-offset: 2px; border-radius: 3px; }
+.pdfc-off .pdfc { color: inherit; background: none; box-shadow: none; text-decoration: none; outline: none; }
+.pdfc-hide-blue .pdfc-blue { color: inherit; background: none; box-shadow: none; text-decoration: none; outline: none; }
+.pdfc-hide-red .pdfc-red { color: inherit; background: none; box-shadow: none; text-decoration: none; outline: none; }
+.pdfc-hide-green .pdfc-green { color: inherit; background: none; box-shadow: none; text-decoration: none; outline: none; }
+.pdfc-hide-yellow .pdfc-yellow { color: inherit; background: none; box-shadow: none; text-decoration: none; outline: none; }
+.pdfc-hide-purple .pdfc-purple { color: inherit; background: none; box-shadow: none; text-decoration: none; outline: none; }
+.pdfc-hide-orange .pdfc-orange { color: inherit; background: none; box-shadow: none; text-decoration: none; outline: none; }
+.pdfc-hide-gray .pdfc-gray { color: inherit; background: none; box-shadow: none; text-decoration: none; outline: none; }
+.pdfc-blue { --pdfc-t: #1d4ed8; --pdfc-b: 29,78,216; }
+.pdfc-red { --pdfc-t: #c0262d; --pdfc-b: 220,38,38; }
+.pdfc-green { --pdfc-t: #15803d; --pdfc-b: 22,163,74; }
+.pdfc-yellow { --pdfc-t: #8a6a00; --pdfc-b: 234,179,8; }
+.pdfc-purple { --pdfc-t: #7e22ce; --pdfc-b: 147,51,234; }
+.pdfc-orange { --pdfc-t: #c2410c; --pdfc-b: 234,88,12; }
+.pdfc-gray { --pdfc-t: #57534e; --pdfc-b: 120,113,108; }
+@media (prefers-color-scheme: dark) {
+  .pdfc-blue { --pdfc-t: #8ab4ff; --pdfc-b: 120,160,255; }
+  .pdfc-red { --pdfc-t: #ff8f8f; --pdfc-b: 255,120,120; }
+  .pdfc-green { --pdfc-t: #7ddc9a; --pdfc-b: 110,220,150; }
+  .pdfc-yellow { --pdfc-t: #f2d06b; --pdfc-b: 240,200,80; }
+  .pdfc-purple { --pdfc-t: #cfa6ff; --pdfc-b: 200,160,255; }
+  .pdfc-orange { --pdfc-t: #ffb07a; --pdfc-b: 255,170,110; }
+  .pdfc-gray { --pdfc-t: #c4c0bb; --pdfc-b: 190,185,180; }
+}
 
 /* 화면 전체 확대(핀치·두 번 누르기)는 막는다 — 글자는 '가' 단추로, 그림·표는 눌러서 전체 화면(#zv)에서 키운다 */
 html { touch-action: pan-x pan-y; }
