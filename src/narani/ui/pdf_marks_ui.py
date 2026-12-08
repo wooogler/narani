@@ -128,6 +128,9 @@ def _js() -> str:
   }
   function kindName(k){ return {text: md4T('글자색'), hl: md4T('형광펜'), bg: md4T('배경')}[k] || k; }
   var paper = null, st = {hidden: false, off: []}, groups = [], cur = -1, ro = null, box = null;
+  // anchored: 지난 이동의 착지에서 손대지 않았다 — 다음 ‹ ›는 화면 위치가 아니라 지금 번호에서 센다
+  // (긴 smooth 스크롤이 끝나기 전에 또 눌러도 엉뚱한 곳으로 가지 않게)
+  var anchored = false;
   var dark = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
   function sw(h){ return (SW[h] || SW.gray)[dark && dark.matches ? 1 : 0]; }
   function menu(){ return document.getElementById('md4-pdfc-menu'); }
@@ -201,7 +204,7 @@ def _js() -> str:
   }
   function refresh(){
     collect();
-    cur = -1;
+    cur = -1; anchored = false;
     drawPill(); drawTicks();
     if (box && window.ResizeObserver){
       if (ro) ro.disconnect();
@@ -218,6 +221,7 @@ def _js() -> str:
   function goTo(i){
     var vs = visible(); if (!vs.length) return;
     cur = (i + vs.length) %% vs.length;
+    anchored = true;
     var g = vs[cur], J = window.__mdJumpBack;
     if (J) J.go(g.els[0], 'center', 'smooth'); else g.els[0].scrollIntoView({block: 'center', behavior: 'smooth'});
     flash(g); drawPill();
@@ -226,6 +230,7 @@ def _js() -> str:
     if (stale()) refresh();
     var vs = visible(); if (!vs.length || !box) return;
     if (st.hidden){ st.hidden = false; applyClasses(); save(); drawPill(); drawTicks(); }
+    if (anchored && cur >= 0 && cur < vs.length){ goTo(cur + dir); return; }
     var mid = box.getBoundingClientRect().top + box.clientHeight / 2, i;
     if (dir > 0){
       for (i = 0; i < vs.length; i++) if (vs[i].els[0].getBoundingClientRect().top > mid + 4) break;
@@ -275,23 +280,33 @@ def _js() -> str:
     if (!h) return;
     st.off = st.off.filter(function(x){ return x !== h; });
     if (!ev.target.checked) st.off.push(h);
-    cur = -1; applyClasses(); save(); drawPill(); drawTicks();
+    cur = -1; anchored = false; applyClasses(); save(); drawPill(); drawTicks();
   });
   function editable(t){ return t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || '')); }
   document.addEventListener('keydown', function(ev){
     if (!groups.length || editable(ev.target) || ev.metaKey || ev.ctrlKey) return;
-    if (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp') { if (ev.key === 'Escape') closeMenu(); return; }
+    if (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp'){
+      if (ev.key === 'Escape') closeMenu();
+      if (/^(PageUp|PageDown|Home|End| )$/.test(ev.key)) anchored = false;
+      return;
+    }
     var onPill = ev.target && ev.target.closest && ev.target.closest('#md4-pdfc-pill');
-    if (!onPill && !ev.altKey) return;   // 맨 ↑↓는 본문 스크롤 — 알약에 초점이 있을 때만 뺏는다
+    if (!onPill && !ev.altKey){ anchored = false; return; }   // 맨 ↑↓는 본문 스크롤 — 알약에 초점이 있을 때만 뺏는다
     ev.preventDefault(); closeMenu();
     step(ev.key === 'ArrowDown' ? 1 : -1);
   }, true);
   window.addEventListener('resize', function(){ drawTicks(); });
+  // 사용자가 직접 움직이면 다음 이동은 다시 화면 위치에서 센다
+  ['wheel', 'touchmove', 'mousedown'].forEach(function(ev){
+    document.addEventListener(ev, function(e){
+      if (!(e.target && e.target.closest && e.target.closest('#md4-pdfc-pill, #md4-pdfc-menu, #md4-pdfc-ticks'))) anchored = false;
+    }, {passive: true, capture: true});
+  });
   if (dark && dark.addEventListener) dark.addEventListener('change', function(){ drawPill(); drawTicks(); });
   window.__md4Pdfc = {
     setPaper: function(tok, s){
       paper = tok; st = {hidden: !!(s && s.hidden), off: (s && s.off) || []};
-      groups = []; cur = -1; applyClasses(); closeMenu();
+      groups = []; cur = -1; anchored = false; applyClasses(); closeMenu();
       var tk = ticks(); if (tk) tk.classList.remove('on');
     },
     refresh: refresh, next: function(){ step(1); }, prev: function(){ step(-1); },
