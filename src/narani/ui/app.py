@@ -2657,7 +2657,8 @@ body.ag-open .md4-agentbtn { background: #fff; color: #2383e2; }
 .md4-tab:hover { background: rgba(255,255,255,.24); color: #fff; }
 .md4-tab.on { background: #fff; color: #37352f; font-weight: 600; cursor: default; }
 .md4-tab.on:hover { background: #fff; }
-.md4-tab-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.md4-tab-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;
+  flex: 1 1 auto; }  /* 남는 폭을 제목이 채워 × 가 늘 탭 오른쪽 끝에 (짧은 제목이면 글 바로 뒤에 붙었다) */
 .md4-tab-ico { flex: 0 0 auto; opacity: .75; }
 .md4-tab.on .md4-tab-ico { opacity: .5; }
 .md4-tab-ico.md4-tab-busy { opacity: .9; animation: md4spin 1s linear infinite; }
