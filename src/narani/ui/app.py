@@ -2654,6 +2654,8 @@ body.ag-open .md4-agentbtn { background: #fff; color: #2383e2; }
 .md4-spin { animation: md4spin 1s linear infinite; }
 @keyframes md4spin { to { transform: rotate(360deg); } }
 /* × 는 평소엔 자리만 비워 두고, 그 탭에 마우스가 올라올 때만 보인다 (Notion·브라우저 탭과 같게) */
+/* 탭 메뉴는 에이전트 창(z 9000) 위에 — Quasar 메뉴 기본 z 6000이면 창 밑으로 숨는다 */
+.md4-tabmenu { z-index: 9100 !important; }
 .md4-tab-x { flex: 0 0 14px; width: 14px; height: 14px; display: inline-flex; align-items: center;
   justify-content: center; border-radius: 4px; font-size: 9px; opacity: 0; transition: opacity .12s ease; }
 .md4-tab:hover .md4-tab-x { opacity: .75; }
@@ -2786,7 +2788,7 @@ def tab_bar(state: dict, here: Path | None, here_title: str | Callable[[], str] 
             x.on("click.stop", lambda _, r=root, a=active: close_tab(r, a))
             if busy:  # 닫아도 도는 작업은 계속된다 — 그때만 알린다(×가 탭을 닫는다는 건 누구나 안다)
                 x.tooltip(t("도는 작업은 탭을 닫아도 계속됩니다"))
-            with ui.context_menu().props("auto-close"):  # 오른쪽 클릭 — 이 탭을 기준으로
+            with ui.context_menu().props("auto-close").classes("md4-tabmenu"):  # 오른쪽 클릭 — 이 탭을 기준으로
                 k = str(root)
                 ui.menu_item(t("닫기"), on_click=lambda _, r=root, a=active: close_tab(r, a))
                 ui.menu_item(t("다른 탭 모두 닫기"), on_click=lambda _, k=k: close_many(k, "others")) \
@@ -2813,7 +2815,7 @@ def tab_bar(state: dict, here: Path | None, here_title: str | Callable[[], str] 
         """탭 정리 — 논문 탭이 둘 이상일 때만. 기준은 보고 있는 탭이라 홈에선 '모든 탭 닫기'만 있다."""
         b = ui.button(icon="clear_all", color=None) \
             .props(f'flat dense round size=sm text-color=white aria-label="{t("탭 정리")}"').classes("md4-tabadd")
-        with b, ui.menu().props("auto-close"):
+        with b, ui.menu().props("auto-close").classes("md4-tabmenu"):
             if here_key is not None:
                 ui.menu_item(t("다른 탭 모두 닫기"), on_click=lambda: close_many(here_key, "others"))
                 ui.menu_item(t("오른쪽 탭 모두 닫기"), on_click=lambda: close_many(here_key, "right")) \
