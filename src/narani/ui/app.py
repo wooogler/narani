@@ -2634,7 +2634,7 @@ body.ag-open .md4-agentbtn { background: #fff; color: #2383e2; }
 /* 보기 차림표의 켜짐 ✓ — 두 뷰어는 클라이언트만 아는 상태라 body.md4-split-on(§ui/split_view.py)으로 */
 .md4-checkitem .md4-check { visibility: hidden; color: #2383e2; }
 .md4-checkitem .md4-check.on, body.md4-split-on .md4-split-item .md4-check { visibility: visible; }
-.q-tooltip { z-index: 9200; }  /* 차림표(md4-tabmenu 9100) 안 항목의 툴팁도 그 위로 */
+.q-tooltip.md4-menutip { z-index: 9200; }  /* 차림표(md4-tabmenu 9100) 안 항목의 툴팁만 그 위로 */
 @media (prefers-color-scheme: dark) {
   .md4-rail { background: #1b1b1b; border-right-color: #333; }
   .md4-notes-ed, .md4-notes-ed .milkdown { background: #1d1d1d; --crepe-color-background: #1d1d1d; }
@@ -4596,11 +4596,11 @@ def build(ctrl: UIController, state: dict | None = None) -> None:
             """보기 차림표의 켜고 끄는 항목 — 켜져 있으면 왼쪽에 ✓. on=None이면 ✓를 CSS(cls)가 정한다."""
             with ui.menu_item(on_click=on_click).classes("md4-checkitem items-center no-wrap gap-2 " + cls) \
                     .props("dense role=menuitemcheckbox"
-                           + ("" if on is None else f' aria-checked={"true" if on else "false"}')) as it:
+                           + ("" if on is None else f' aria-checked={"true" if on else "false"}')):
                 ui.icon("check", size="18px").classes("md4-check" + ("" if on is None else (" on" if on else "")))
                 ui.icon(icon, size="18px").classes("text-grey-7")
                 ui.label(label)
-            it.tooltip(tip)
+                ui.tooltip(tip).classes("md4-menutip")
 
         text_shown = any(shown_panels(has_ko, has_pdf)[:2])
         reading = not editing and text_shown
@@ -4667,15 +4667,15 @@ def build(ctrl: UIController, state: dict | None = None) -> None:
         dd.tooltip(tip)
         with dd:
             if lib_tip is not None:
-                with ui.menu_item(on_click=save_to_library).classes("items-center no-wrap gap-2").props("dense") as it:
+                with ui.menu_item(on_click=save_to_library).classes("items-center no-wrap gap-2").props("dense"):
                     ui.icon("drive_file_move", size="18px").classes("text-grey-7")
                     ui.label(t("폴더로 저장"))
-                it.tooltip(lib_tip)
+                    ui.tooltip(lib_tip).classes("md4-menutip")
             if has_src:
-                with ui.menu_item(on_click=open_pdf_app).classes("items-center no-wrap gap-2").props("dense") as it:
+                with ui.menu_item(on_click=open_pdf_app).classes("items-center no-wrap gap-2").props("dense"):
                     ui.icon("picture_as_pdf", size="18px").classes("text-grey-7")
                     ui.label(t("PDF 뷰어로 열기"))
-                it.tooltip(t("PDF 뷰어로 열기 — 원본 PDF를 미리보기 등 기본 앱에서"))
+                    ui.tooltip(t("PDF 뷰어로 열기 — 원본 PDF를 미리보기 등 기본 앱에서")).classes("md4-menutip")
 
     # 번역 진행(섹션별) — 워커 스레드가 콜백으로 쓰고, UI 타이머가 폴링해 트리 아이콘을 갱신
     # failures는 지난 실행 것을 status.json에서 되살린다 — 메모리에만 두면 리뷰 화면을 다시 열었을 때
